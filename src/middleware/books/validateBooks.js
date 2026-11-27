@@ -5,6 +5,10 @@ const VALID_STATUSES = ["Reading", "Want to Read", "Completed", "Dropped"];
 const isInvalidMinutes = (minutes) =>
 	!Number.isInteger(minutes) || minutes <= 0 || minutes > 1_000_000;
 
+// negative is BC
+const isInvalidYear = (year) =>
+	!Number.isInteger(year) || Math.abs(year) > 9999;
+
 export const validateBookId = (req, res, next) => {
 	const bookId = req.params.id;
 
@@ -214,15 +218,10 @@ export const validateBookCreate = (req, res, next) => {
 	// date published
 	if (datePublished !== undefined) {
 		const parsedYear = parseInt(datePublished);
-		if (
-			isNaN(parsedYear) ||
-			!Number.isInteger(parsedYear) ||
-			parsedYear < 1000 ||
-			parsedYear > 9999
-		) {
+		if (isInvalidYear(parsedYear)) {
 			return res.status(400).json({
 				success: false,
-				message: "Date released must be a 4-digit year (e.g., 2001)",
+				message: "Date published must be a year (negative for BC)",
 			});
 		}
 		req.body.datePublished = parsedYear;
