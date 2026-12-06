@@ -1,6 +1,9 @@
 const MAX_NOTE_LENGTH = 1000;
 const VALID_STATUSES = ["Reading", "Want to Read", "Completed", "Dropped"];
 
+const isInvalidRepeatCount = (count) =>
+	!Number.isInteger(count) || count < 0 || count > 999;
+
 // whole minutes -- null clears it
 const isInvalidMinutes = (minutes) =>
 	!Number.isInteger(minutes) || minutes <= 0 || minutes > 1_000_000;
@@ -110,6 +113,7 @@ export const validateBookPatch = (req, res, next) => {
 		"status",
 		"note",
 		"dateCompleted",
+		"repeatCount",
 		"series",
 	];
 	// for status
@@ -136,6 +140,17 @@ export const validateBookPatch = (req, res, next) => {
 		return res.status(400).json({
 			success: false,
 			message: "Invalid update field provided",
+		});
+	}
+
+	// times rewatched/reread/replayed
+	if (
+		updates.repeatCount !== undefined &&
+		isInvalidRepeatCount(updates.repeatCount)
+	) {
+		return res.status(400).json({
+			success: false,
+			message: "Invalid repeatCount field provided (must be 0-999)",
 		});
 	}
 

@@ -21,6 +21,7 @@ const convertGameToCamelCase = (game) => ({
 	dateCompleted: game.date_completed,
 	lastUpdated: game.last_updated,
 	note: game.note,
+	repeatCount: game.repeat_count ?? 0,
 	igdbId: game.igdb_id,
 	userId: game.user_id,
 });
@@ -145,6 +146,7 @@ const COLUMNS = {
 	dateCompleted: "date_completed",
 	lastUpdated: "last_updated",
 	note: "note",
+	repeatCount: "repeat_count",
 	igdbId: "igdb_id",
 };
 

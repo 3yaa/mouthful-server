@@ -8,6 +8,9 @@ const VALID_STATUSES = [
 	"Dropped",
 ];
 
+const isInvalidRepeatCount = (count) =>
+	!Number.isInteger(count) || count < 0 || count > 999;
+
 const badChapter = (value) =>
 	!Number.isInteger(value) || value < 0 || value > MAX_CHAPTER;
 
@@ -116,6 +119,7 @@ export const validateMangaPatch = (req, res, next) => {
 		"status",
 		"note",
 		"dateCompleted",
+		"repeatCount",
 		"series",
 		"curChapter",
 	];
@@ -142,6 +146,17 @@ export const validateMangaPatch = (req, res, next) => {
 		return res.status(400).json({
 			success: false,
 			message: "Invalid update field provided",
+		});
+	}
+
+	// times rewatched/reread/replayed
+	if (
+		updates.repeatCount !== undefined &&
+		isInvalidRepeatCount(updates.repeatCount)
+	) {
+		return res.status(400).json({
+			success: false,
+			message: "Invalid repeatCount field provided (must be 0-999)",
 		});
 	}
 

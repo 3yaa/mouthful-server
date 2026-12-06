@@ -7,6 +7,9 @@ const VALID_STATUSES = [
 	"Dropped",
 ];
 
+const isInvalidRepeatCount = (count) =>
+	!Number.isInteger(count) || count < 0 || count > 999;
+
 // shared so a row score and a part score can never drift apart
 const badScore = (score) =>
 	typeof score !== "object" ||
@@ -90,6 +93,7 @@ export const validateShowPatch = (req, res, next) => {
 		"status",
 		"note",
 		"dateCompleted",
+		"repeatCount",
 		"curSeasonIndex",
 		"curEpisode",
 		"franchisePoster",
@@ -117,6 +121,17 @@ export const validateShowPatch = (req, res, next) => {
 		return res.status(400).json({
 			success: false,
 			message: "Invalid update field provided",
+		});
+	}
+
+	// times rewatched/reread/replayed
+	if (
+		updates.repeatCount !== undefined &&
+		isInvalidRepeatCount(updates.repeatCount)
+	) {
+		return res.status(400).json({
+			success: false,
+			message: "Invalid repeatCount field provided (must be 0-999)",
 		});
 	}
 

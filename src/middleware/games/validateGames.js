@@ -1,6 +1,9 @@
 const MAX_NOTE_LENGTH = 1000;
 const VALID_STATUSES = ["Playing", "Completed", "Dropped"];
 
+const isInvalidRepeatCount = (count) =>
+	!Number.isInteger(count) || count < 0 || count > 999;
+
 // cover is a jsonb { url, color }
 const isInvalidCover = (cover) =>
 	typeof cover !== "object" ||
@@ -104,6 +107,7 @@ export const validateGamePatch = (req, res, next) => {
 		"status",
 		"note",
 		"dateCompleted",
+		"repeatCount",
 	];
 	// for status
 	if (updates.status && !VALID_STATUSES.includes(updates.status)) {
@@ -128,6 +132,17 @@ export const validateGamePatch = (req, res, next) => {
 		return res.status(400).json({
 			success: false,
 			message: "Invalid update field provided",
+		});
+	}
+
+	// times rewatched/reread/replayed
+	if (
+		updates.repeatCount !== undefined &&
+		isInvalidRepeatCount(updates.repeatCount)
+	) {
+		return res.status(400).json({
+			success: false,
+			message: "Invalid repeatCount field provided (must be 0-999)",
 		});
 	}
 

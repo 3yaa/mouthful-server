@@ -1,6 +1,9 @@
 const MAX_NOTE_LENGTH = 1000;
 const VALID_STATUSES = ["Want to Watch", "Completed", "Dropped"];
 
+const isInvalidRepeatCount = (count) =>
+	!Number.isInteger(count) || count < 0 || count > 999;
+
 // cover is a jsonb { url, color } -- color is optional so a poster can be saved
 // before its palette has been read off the image
 const isInvalidCover = (cover) =>
@@ -115,6 +118,7 @@ export const validateMoviePatch = (req, res, next) => {
 		"status",
 		"note",
 		"dateCompleted",
+		"repeatCount",
 		"series",
 	];
 	// for status
@@ -141,6 +145,17 @@ export const validateMoviePatch = (req, res, next) => {
 		return res.status(400).json({
 			success: false,
 			message: "Invalid update field provided",
+		});
+	}
+
+	// times rewatched/reread/replayed
+	if (
+		updates.repeatCount !== undefined &&
+		isInvalidRepeatCount(updates.repeatCount)
+	) {
+		return res.status(400).json({
+			success: false,
+			message: "Invalid repeatCount field provided (must be 0-999)",
 		});
 	}
 
@@ -239,7 +254,8 @@ export const validateMovieCreate = (req, res, next) => {
 	if (imdbId != null && isInvalidImdbId(imdbId)) {
 		return res.status(400).json({
 			success: false,
-			message: "Invalid imdbId field provided (must be tt digits or null)",
+			message:
+				"Invalid imdbId field provided (must be tt digits or null)",
 		});
 	}
 	// tmdbId
