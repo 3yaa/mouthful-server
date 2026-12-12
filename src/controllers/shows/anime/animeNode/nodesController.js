@@ -1,6 +1,6 @@
 import { pool } from "../../../../config/db.js";
 import { convertShowToCamelCase } from "../../showControllers.js";
-import { chainIdsOf } from "../utils/utilFunctions.js";
+import { chainIdsOf, mainIdsOf } from "../utils/utilFunctions.js";
 import { PARTS_JOIN, loadMarks, writeMark, applyRollup } from "./nodesStore.js";
 import { rollupOf } from "./nodesRollup.js";
 
@@ -45,6 +45,20 @@ export const patchShowNode = async (req, res) => {
 			note: null,
 			hidden: false,
 		};
+		if (hidden === true && !prev.hidden) {
+			const mains = mainIdsOf(show.seasons);
+			const othersLeft = [...mains].some(
+				(id) => id !== anilistId && !marks.get(id)?.hidden,
+			);
+			if (mains.has(anilistId) && !othersLeft) {
+				await client.query("ROLLBACK");
+				return fail(
+					res,
+					409,
+					"That is the last part on the watch order",
+				);
+			}
+		}
 		// only the keys actually sent move -- a note edit must not clear a score
 		const next = {
 			mu:

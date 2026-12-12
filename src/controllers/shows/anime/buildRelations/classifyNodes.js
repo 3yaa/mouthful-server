@@ -121,6 +121,91 @@ function chainsFrom(anime, relations) {
 // continues main node chain
 export const continuesChain = (anime) => chainsFrom(anime, PREQUEL_ONLY);
 
+// sequel direction between spine nodes -- anilist does not always record both ends
+export function spineLinks(spine, enrichedNodes) {
+	const next = new Map([...spine].map((id) => [id, new Set()]));
+	const prev = new Map([...spine].map((id) => [id, new Set()]));
+	for (const id of spine) {
+		for (const edge of animeEdges(enrichedNodes.get(id))) {
+			const otherId = edge.node.id;
+			if (!spine.has(otherId)) continue;
+			if (edge.relationType === "SEQUEL") {
+				next.get(id).add(otherId);
+				prev.get(otherId).add(id);
+			} else if (edge.relationType === "PREQUEL") {
+				prev.get(id).add(otherId);
+				next.get(otherId).add(id);
+			}
+		}
+	}
+	return { next, prev };
+}
+
+// every node one direction of the links reaches from start
+function reachable(start, step) {
+	const seen = new Set();
+	const queue = [...step.get(start)];
+	while (queue.length) {
+		const id = queue.shift();
+		if (seen.has(id)) continue;
+		seen.add(id);
+		queue.push(...step.get(id));
+	}
+	return seen;
+}
+
+// films the spine forks off to and never leaves while the series goes on
+export function branchFilms(links, isFilm) {
+	const reachesSeries = (id) =>
+		[...reachable(id, links.next)].some((nextId) => !isFilm(nextId));
+	const forkedOff = (filmId) => {
+		// a route that leads back into this film is not the series going on
+		const leadsHere = reachable(filmId, links.prev);
+		for (const id of leadsHere) {
+			if (isFilm(id)) continue;
+			const carriesOn = [...links.next.get(id)].some(
+				(nextId) =>
+					nextId !== filmId &&
+					!leadsHere.has(nextId) &&
+					(!isFilm(nextId) || reachesSeries(nextId)),
+			);
+			if (carriesOn) return true;
+		}
+		return false;
+	};
+
+	const branches = new Set();
+	for (const id of links.next.keys()) {
+		if (isFilm(id) && !reachesSeries(id) && forkedOff(id)) branches.add(id);
+	}
+	return branches;
+}
+
+// a link names what the target is to the source
+const OFF_LINE_TARGET = new Set([
+	"side_story",
+	"spin_off",
+	"alternative_setting",
+	"summary",
+]);
+const OFF_LINE_SOURCE = new Set(["parent_story", "full_story"]);
+
+// mal ids mal itself files off its sequel chain -- silence is no opinion
+export function malOffLineIds(franchise) {
+	const onLine = new Set();
+	const offLine = new Set();
+	for (const { relation, source_id, target_id } of franchise?.links ?? []) {
+		if (relation === "sequel" || relation === "prequel") {
+			onLine.add(Number(source_id));
+			onLine.add(Number(target_id));
+		}
+		if (OFF_LINE_TARGET.has(relation)) offLine.add(Number(target_id));
+		if (OFF_LINE_SOURCE.has(relation)) offLine.add(Number(source_id));
+	}
+	for (const id of onLine) offLine.delete(id);
+	return offLine;
+}
+
 // bootleged detected movies are their own nodes -- not detected as real movie
 const continuesBroadcast = (anime) => chainsFrom(anime, SPINE_RELATIONS);
 

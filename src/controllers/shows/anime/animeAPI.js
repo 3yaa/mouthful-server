@@ -8,6 +8,7 @@ import {
 import { collapseAltCuts } from "./buildRelations/spineNodesAlts.js";
 import {
 	animeEdges,
+	branchFilms,
 	canHoldSpine,
 	continuesChain,
 	movieTmdbId,
@@ -18,9 +19,11 @@ import {
 	isRecapOf,
 	isMovie,
 	liftMovies,
+	malOffLineIds,
 	isOffStory,
 	isRemake,
 	runsAsOwnSeries,
+	spineLinks,
 } from "./buildRelations/classifyNodes.js";
 import { getFribbMap, rowsFor } from "./externalCalls/fribbMap.js";
 import { numberParts } from "./utils/parseParts.js";
@@ -53,6 +56,7 @@ async function buildAnimeChain(
 	const candidates = new Set();
 	// shikimori's own label for each node
 	const kindByAnilist = new Map();
+	const malByAnilist = new Map();
 	let rootId = null;
 	for (const node of franchise.nodes) {
 		const mapped = byMal.get(Number(node.id))?.anilistId;
@@ -61,6 +65,7 @@ async function buildAnimeChain(
 		if (Number(node.id) === rootMalId) rootId = anilistId;
 		candidates.add(anilistId);
 		kindByAnilist.set(anilistId, node.kind);
+		malByAnilist.set(anilistId, Number(node.id));
 	}
 	if (rootId == null) return null;
 
@@ -117,6 +122,22 @@ async function buildAnimeChain(
 		}
 	}
 
+	// anilist's overruled only where mal files the node off its own
+	const malOffLine = malOffLineIds(franchise);
+	const malLeavesOut = (anilistId) =>
+		malOffLine.has(malByAnilist.get(anilistId));
+	const links = spineLinks(anilistSpine, enrichedNodes);
+	const branches = branchFilms(links, (anilistId) => {
+		const anime = enrichedNodes.get(anilistId);
+		// a cut anchors like its series -- collapseAltCuts owns it
+		const isCut = animeEdges(anime).some(
+			(edge) =>
+				edge.relationType === "ALTERNATIVE" &&
+				anilistSpine.has(edge.node.id),
+		);
+		return !isCut && isMovie(anime, movieTmdbId(anime, byAnilist));
+	});
+
 	// classify nodes
 	const spineIds = new Set();
 	const additionalIds = new Set();
@@ -126,8 +147,11 @@ async function buildAnimeChain(
 		const holdsSlot =
 			(canHoldSpine(anime) ||
 				isFeature(anime) ||
-				(continuesChain(anime) && !isBonusShort(anime, rootAnime))) &&
-			!interlude;
+				(continuesChain(anime) &&
+					!isBonusShort(anime, rootAnime) &&
+					!malLeavesOut(anilistId))) &&
+			!interlude &&
+			!(branches.has(anilistId) && malLeavesOut(anilistId));
 		const onSpine =
 			anilistSpine.has(anilistId) &&
 			!recaps.has(anilistId) &&

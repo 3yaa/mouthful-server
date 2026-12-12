@@ -8,7 +8,26 @@ const PROFILE_BASE = "https://image.tmdb.org/t/p/w342";
 //
 const APPEARANCE = /\b(?:her|him|them|it)?self\b/;
 const HOST = /\bmc\b/;
-const CREW_JOB = { director: "Director", creator: "Creator" };
+// -- desi music directors file under "Music"
+const CREW_JOBS = {
+	director: ["Director"],
+	creator: ["Creator"],
+	cinematographer: ["Director of Photography"],
+	composer: ["Original Music Composer", "Music"],
+};
+// tmdb's "various artists" stand-in
+const PLACEHOLDER = /^(?:aa\.?\s*vv\.?|various artists)$/i;
+
+// one entry per person, in job order
+const crewIn = (crew, jobs) => {
+	const seen = new Set();
+	return jobs
+		.flatMap((job) => crew.filter((c) => c.job === job))
+		.filter(
+			(c) =>
+				!PLACEHOLDER.test(c.name) && !seen.has(c.id) && seen.add(c.id),
+		);
+};
 
 // cast, crew, created_by
 const toMember = (person, billing) => ({
@@ -55,11 +74,23 @@ export async function useTmdbMovieCastAPI(req, res) {
 		if (!tmdbRes.ok) throw new Error(`TMDB HTTP ${tmdbRes.status}`);
 		const data = await tmdbRes.json();
 		const cast = data.cast.slice(0, 12).map((m) => toMember(m));
-		//
-		const directors = data.crew
-			.filter((c) => c.job === CREW_JOB.director)
-			.map((d) => toMember(d, "Director"));
-		res.status(200).json({ success: true, cast, directors });
+		const crew = data.crew ?? [];
+		const directors = crewIn(crew, CREW_JOBS.director).map((d) =>
+			toMember(d, "Director"),
+		);
+		const cinematographers = crewIn(crew, CREW_JOBS.cinematographer).map(
+			(d) => toMember(d, "Cinematography"),
+		);
+		const composers = crewIn(crew, CREW_JOBS.composer).map((d) =>
+			toMember(d, "Music"),
+		);
+		res.status(200).json({
+			success: true,
+			cast,
+			directors,
+			cinematographers,
+			composers,
+		});
 	} catch (e) {
 		console.error("Failed to fetch movie cast from TMDB: ", e);
 		res.status(500).json({
@@ -80,10 +111,12 @@ export async function useTmdbActorWorksAPI(req, res) {
 		const data = await tmdbRes.json();
 
 		const seen = new Set();
-		// a director's own movies and a creator's own series are crew credits
-		const job = Object.hasOwn(CREW_JOB, role ?? "") ? CREW_JOB[role] : null;
-		const credits = job
-			? data.crew.filter((w) => w.job === job)
+		// a crew role's own works are its crew credits
+		const jobs = Object.hasOwn(CREW_JOBS, role ?? "")
+			? CREW_JOBS[role]
+			: null;
+		const credits = jobs
+			? data.crew.filter((w) => jobs.includes(w.job))
 			: data.cast.filter((w) => {
 					const c = (w.character ?? "").toLowerCase();
 					return w.character && !APPEARANCE.test(c) && !HOST.test(c);

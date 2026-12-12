@@ -55,24 +55,48 @@ export function activeAnimeCutIds(seasons) {
 
 export const idOf = (item) => Number(item?.anilistId);
 
-const isRefusable = (subNode) =>
-	subNode?.kind !== "film" || !subNode?.isMainLine;
+const isMainFilm = (subNode) =>
+	subNode?.kind === "film" && !!subNode?.isMainLine;
 
-export function positionsOf(seasons, hiddenSides) {
+// mirrors timelineOf on the client
+export function positionsOf(seasons, hiddenIds) {
 	// numbers on both sides
-	const hidden = new Set((hiddenSides ?? []).map(Number));
+	const hidden = new Set((hiddenIds ?? []).map(Number));
+	const isOff = (item) => hidden.has(idOf(item));
+	const mainFilms = new Map();
+	for (const season of seasons ?? []) {
+		for (const subNode of season?.subNodes ?? []) {
+			if (isMainFilm(subNode)) mainFilms.set(idOf(subNode), subNode);
+		}
+	}
 	const out = [];
 	for (const season of seasons ?? []) {
-		out.push(season);
+		if (!isOff(season)) out.push(season);
 		for (const subNode of season?.subNodes ?? []) {
 			if (subNode?.kind !== "sideStory" && subNode?.kind !== "film")
 				continue;
-			if (isRefusable(subNode) && hidden.has(Number(subNode.anilistId)))
-				continue;
+			if (isOff(subNode)) continue;
+			const owner = isMainFilm(subNode)
+				? null
+				: (mainFilms.get(Number(subNode.underMovie)) ?? season);
+			if (owner && isOff(owner)) continue;
 			out.push(subNode);
 		}
 	}
 	return out;
+}
+
+// the watch order always keeps one of these
+export function mainIdsOf(seasons) {
+	const ids = new Set();
+	const take = (id) => Number.isSafeInteger(id) && id > 0 && ids.add(id);
+	for (const season of seasons ?? []) {
+		take(idOf(season));
+		for (const subNode of season?.subNodes ?? []) {
+			if (isMainFilm(subNode)) take(idOf(subNode));
+		}
+	}
+	return ids;
 }
 
 // every anilist id the row accounts for -- what a part mark is allowed to name
