@@ -1,4 +1,5 @@
 import { pool } from "../../config/db.js";
+import { activityStamp } from "../utils/recentActivity.js";
 
 const convertMangaToCamelCase = (manga) => ({
 	id: manga.id,
@@ -68,10 +69,8 @@ export const getMangaList = async (req, res) => {
           WHEN 'Dropped' THEN 5
           ELSE 6
         END,
-        CASE
-          WHEN status = 'Completed' THEN date_completed
-          ELSE last_updated
-        END DESC
+        last_updated DESC,
+        id DESC
       `,
 			[userId],
 		);
@@ -139,7 +138,6 @@ const COLUMNS = {
 	score_mu: "score_mu",
 	score_phi: "score_phi",
 	dateCompleted: "date_completed",
-	lastUpdated: "last_updated",
 	note: "note",
 	repeatCount: "repeat_count",
 	anilistId: "anilist_id",
@@ -151,10 +149,6 @@ export const patchManga = async (req, res) => {
 		const userId = req.user.id;
 		const { indirectUpdate, ...cleanUpdates } = req.body;
 		const updates = { ...cleanUpdates };
-
-		if (!indirectUpdate) {
-			updates.lastUpdated = new Date();
-		}
 
 		if (updates.score !== undefined) {
 			if (updates.score === null) {
@@ -192,12 +186,17 @@ export const patchManga = async (req, res) => {
 				? `, cur_chapter=LEAST(cur_chapter, $${endAt + 1}::int)`
 				: "";
 		const values = keys.map((key) => updates[key]);
+		// a reload or a battle opponent's nudge is not the user doing something
+		const stamp =
+			indirectUpdate || req.isRefresh
+				? ""
+				: activityStamp(cleanUpdates, values);
 		values.push(mangaId);
 		values.push(userId);
 
 		const query = `
 	 	UPDATE manga
-		SET ${setClause}${endClamp} WHERE id=$${values.length - 1} AND user_id=$${
+		SET ${setClause}${endClamp}${stamp} WHERE id=$${values.length - 1} AND user_id=$${
 			values.length
 		} RETURNING *
 	  `;

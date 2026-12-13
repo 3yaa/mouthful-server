@@ -80,12 +80,12 @@ export const patchShowNode = async (req, res) => {
 		marks.set(anilistId, next);
 
 		await applyRollup(client, showId, show.seasons, marks, wasRolled);
-		// a mark is the user touching the item, the same as a score or a note
-		if (!indirectUpdate) {
-			await client.query(`UPDATE shows SET last_updated=$1 WHERE id=$2`, [
-				new Date(),
-				showId,
-			]);
+		// like a row score: only a part score appearing or cleared counts -- notes and set asides don't
+		if (!indirectUpdate && (prev.mu == null) !== (next.mu == null)) {
+			await client.query(
+				`UPDATE shows SET last_updated=now() WHERE id=$1`,
+				[showId],
+			);
 		}
 
 		const saved = await client.query(

@@ -4,8 +4,7 @@ const VALID_STATUSES = ["Want to Watch", "Completed", "Dropped"];
 const isInvalidRepeatCount = (count) =>
 	!Number.isInteger(count) || count < 0 || count > 999;
 
-// cover is a jsonb { url, color } -- color is optional so a poster can be saved
-// before its palette has been read off the image
+// cover is a jsonb { url, color }
 const isInvalidCover = (cover) =>
 	typeof cover !== "object" ||
 	Array.isArray(cover) ||
@@ -228,6 +227,8 @@ export const validateMovieRefresh = (req, res, next) => {
 		});
 	}
 
+	// a reload never counts as activity
+	req.isRefresh = true;
 	next();
 };
 

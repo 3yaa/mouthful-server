@@ -1,4 +1,5 @@
 import { pool } from "../../config/db.js";
+import { activityStamp } from "../utils/recentActivity.js";
 import {
 	PARTS_JOIN,
 	applyRollup,
@@ -99,10 +100,8 @@ export const getShows = async (req, res) => {
 					WHEN 'Dropped' THEN 5
 					ELSE 6
 				END,
-        CASE 
-          WHEN s.status = 'Completed' THEN s.date_completed
-          ELSE s.last_updated
-        END DESC
+				s.last_updated DESC,
+				s.id DESC
 		`,
 			[userId],
 		);
@@ -172,7 +171,6 @@ const COLUMNS = {
 	score_mu: "score_mu",
 	score_phi: "score_phi",
 	dateCompleted: "date_completed",
-	lastUpdated: "last_updated",
 	note: "note",
 	repeatCount: "repeat_count",
 	tmdbId: "tmdb_id",
@@ -188,10 +186,6 @@ export const patchShow = async (req, res) => {
 		const userId = req.user.id;
 		const { indirectUpdate, ...cleanUpdates } = req.body;
 		const updates = { ...cleanUpdates };
-
-		if (!indirectUpdate) {
-			updates.lastUpdated = new Date();
-		}
 
 		const scoreWritten = updates.score !== undefined;
 		if (scoreWritten) {
@@ -258,12 +252,17 @@ export const patchShow = async (req, res) => {
 			.map((key, index) => `${COLUMNS[key]}=$${index + 1}`)
 			.join(", ");
 		const values = keys.map((key) => updates[key]);
+		// a reload or a battle opponent's nudge is not the user doing something
+		const stamp =
+			indirectUpdate || req.isRefresh
+				? ""
+				: activityStamp(cleanUpdates, values);
 		values.push(showId);
 		values.push(userId);
 
 		const query = `
 		UPDATE shows
-		SET ${setClause} WHERE id=$${values.length - 1} AND user_id=$${
+		SET ${setClause}${stamp} WHERE id=$${values.length - 1} AND user_id=$${
 			values.length
 		} RETURNING id
 		`;

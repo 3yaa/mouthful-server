@@ -209,6 +209,8 @@ export const validateMangaRefresh = (req, res, next) => {
 	}
 	if (badLength(updates.chapterLength)) return lengthError(res);
 
+	// a reload never counts as activity
+	req.isRefresh = true;
 	next();
 };
 

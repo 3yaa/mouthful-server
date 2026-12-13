@@ -1,4 +1,5 @@
 import { pool } from "../../config/db.js";
+import { activityStamp } from "../utils/recentActivity.js";
 
 const convertGameToCamelCase = (game) => ({
 	id: game.id,
@@ -71,10 +72,8 @@ export const getGames = async (req, res) => {
 					WHEN 'Dropped' THEN 3
 					ELSE 4
 				END,
-				CASE 
-          WHEN status = 'Completed' THEN date_completed
-          ELSE last_updated
-        END DESC
+				last_updated DESC,
+				id DESC
 		`,
 			[userId],
 		);
@@ -144,7 +143,6 @@ const COLUMNS = {
 	score_mu: "score_mu",
 	score_phi: "score_phi",
 	dateCompleted: "date_completed",
-	lastUpdated: "last_updated",
 	note: "note",
 	repeatCount: "repeat_count",
 	igdbId: "igdb_id",
@@ -156,10 +154,6 @@ export const patchGame = async (req, res) => {
 		const userId = req.user.id;
 		const { indirectUpdate, ...cleanUpdates } = req.body;
 		const updates = { ...cleanUpdates };
-
-		if (!indirectUpdate) {
-			updates.lastUpdated = new Date();
-		}
 
 		if (updates.score !== undefined) {
 			if (updates.score === null) {
@@ -190,12 +184,17 @@ export const patchGame = async (req, res) => {
 			.map((key, index) => `${COLUMNS[key]}=$${index + 1}`)
 			.join(", ");
 		const values = keys.map((key) => updates[key]);
+		// a reload or a battle opponent's nudge is not the user doing something
+		const stamp =
+			indirectUpdate || req.isRefresh
+				? ""
+				: activityStamp(cleanUpdates, values);
 		values.push(gameId);
 		values.push(userId);
 
 		const query = `
 		UPDATE games
-		SET ${setClause} WHERE id=$${values.length - 1} AND user_id=$${
+		SET ${setClause}${stamp} WHERE id=$${values.length - 1} AND user_id=$${
 			values.length
 		} RETURNING * 
 		`;

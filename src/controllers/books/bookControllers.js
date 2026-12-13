@@ -1,4 +1,5 @@
 import { pool } from "../../config/db.js";
+import { activityStamp } from "../utils/recentActivity.js";
 
 const convertBookToCamelCase = (book) => ({
 	id: book.id,
@@ -64,10 +65,8 @@ export const getBooks = async (req, res) => {
           WHEN 'Dropped' THEN 4
           ELSE 5
         END,
-        CASE 
-          WHEN status = 'Completed' THEN date_completed
-          ELSE last_updated
-        END DESC
+        last_updated DESC,
+        id DESC
       `,
 			[userId],
 		);
@@ -134,7 +133,6 @@ const COLUMNS = {
 	score_mu: "score_mu",
 	score_phi: "score_phi",
 	dateCompleted: "date_completed",
-	lastUpdated: "last_updated",
 	note: "note",
 	repeatCount: "repeat_count",
 	key: "key",
@@ -146,10 +144,6 @@ export const patchBook = async (req, res) => {
 		const userId = req.user.id;
 		const { indirectUpdate, ...cleanUpdates } = req.body;
 		const updates = { ...cleanUpdates };
-
-		if (!indirectUpdate) {
-			updates.lastUpdated = new Date();
-		}
 
 		if (updates.score !== undefined) {
 			if (updates.score === null) {
@@ -174,12 +168,17 @@ export const patchBook = async (req, res) => {
 			.map((key, index) => `${COLUMNS[key]}=$${index + 1}`)
 			.join(", ");
 		const values = keys.map((key) => updates[key]);
+		// a reload or a battle opponent's nudge is not the user doing something
+		const stamp =
+			indirectUpdate || req.isRefresh
+				? ""
+				: activityStamp(cleanUpdates, values);
 		values.push(bookId);
 		values.push(userId);
 
 		const query = `
 	 	UPDATE books
-		SET ${setClause} WHERE id=$${values.length - 1} AND user_id=$${
+		SET ${setClause}${stamp} WHERE id=$${values.length - 1} AND user_id=$${
 			values.length
 		} RETURNING * 
 	  `;

@@ -225,7 +225,7 @@ export const validateShowRefresh = (req, res, next) => {
 		});
 	}
 
-	// lets patchShow tell a reload apart from an ordinary edit
+	// a reload never counts as activity
 	req.isRefresh = true;
 	next();
 };

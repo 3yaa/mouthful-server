@@ -196,6 +196,8 @@ export const validateBookRefresh = (req, res, next) => {
 		});
 	}
 
+	// a reload never counts as activity
+	req.isRefresh = true;
 	next();
 };
 
