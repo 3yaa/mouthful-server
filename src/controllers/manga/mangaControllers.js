@@ -17,6 +17,7 @@ const convertMangaToCamelCase = (manga) => ({
 	dateCompleted: manga.date_completed,
 	note: manga.note,
 	repeatCount: manga.repeat_count ?? 0,
+	repeatDates: manga.repeat_dates ?? [],
 	dateCreated: manga.date_created,
 	lastUpdated: manga.last_updated,
 	anilistId: manga.anilist_id,
@@ -140,6 +141,7 @@ const COLUMNS = {
 	dateCompleted: "date_completed",
 	note: "note",
 	repeatCount: "repeat_count",
+	repeatDates: "repeat_dates",
 	anilistId: "anilist_id",
 };
 

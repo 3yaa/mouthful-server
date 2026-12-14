@@ -1,3 +1,5 @@
+import { repeatError } from "../validateRepeats.js";
+
 const MAX_NOTE_LENGTH = 1000;
 const VALID_STATUSES = [
 	"Watching",
@@ -6,9 +8,6 @@ const VALID_STATUSES = [
 	"On Hold",
 	"Dropped",
 ];
-
-const isInvalidRepeatCount = (count) =>
-	!Number.isInteger(count) || count < 0 || count > 999;
 
 // shared so a row score and a part score can never drift apart
 const badScore = (score) =>
@@ -94,6 +93,7 @@ export const validateShowPatch = (req, res, next) => {
 		"note",
 		"dateCompleted",
 		"repeatCount",
+		"repeatDates",
 		"curSeasonIndex",
 		"curEpisode",
 		"franchisePoster",
@@ -124,14 +124,11 @@ export const validateShowPatch = (req, res, next) => {
 		});
 	}
 
-	// times rewatched/reread/replayed
-	if (
-		updates.repeatCount !== undefined &&
-		isInvalidRepeatCount(updates.repeatCount)
-	) {
+	const repeatProblem = repeatError(updates);
+	if (repeatProblem) {
 		return res.status(400).json({
 			success: false,
-			message: "Invalid repeatCount field provided (must be 0-999)",
+			message: repeatProblem,
 		});
 	}
 

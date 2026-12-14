@@ -1,8 +1,7 @@
+import { repeatError } from "../validateRepeats.js";
+
 const MAX_NOTE_LENGTH = 1000;
 const VALID_STATUSES = ["Want to Watch", "Completed", "Dropped"];
-
-const isInvalidRepeatCount = (count) =>
-	!Number.isInteger(count) || count < 0 || count > 999;
 
 // cover is a jsonb { url, color }
 const isInvalidCover = (cover) =>
@@ -118,6 +117,7 @@ export const validateMoviePatch = (req, res, next) => {
 		"note",
 		"dateCompleted",
 		"repeatCount",
+		"repeatDates",
 		"series",
 	];
 	// for status
@@ -147,14 +147,11 @@ export const validateMoviePatch = (req, res, next) => {
 		});
 	}
 
-	// times rewatched/reread/replayed
-	if (
-		updates.repeatCount !== undefined &&
-		isInvalidRepeatCount(updates.repeatCount)
-	) {
+	const repeatProblem = repeatError(updates);
+	if (repeatProblem) {
 		return res.status(400).json({
 			success: false,
-			message: "Invalid repeatCount field provided (must be 0-999)",
+			message: repeatProblem,
 		});
 	}
 
