@@ -94,6 +94,8 @@ export const validateShowPatch = (req, res, next) => {
 		"dateCompleted",
 		"repeatCount",
 		"repeatDates",
+		"repeatScores",
+		"finishScore",
 		"curSeasonIndex",
 		"curEpisode",
 		"franchisePoster",

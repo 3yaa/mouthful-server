@@ -108,6 +108,8 @@ export const validateGamePatch = (req, res, next) => {
 		"dateCompleted",
 		"repeatCount",
 		"repeatDates",
+		"repeatScores",
+		"finishScore",
 	];
 	// for status
 	if (updates.status && !VALID_STATUSES.includes(updates.status)) {

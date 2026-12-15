@@ -120,6 +120,8 @@ export const validateMangaPatch = (req, res, next) => {
 		"dateCompleted",
 		"repeatCount",
 		"repeatDates",
+		"repeatScores",
+		"finishScore",
 		"series",
 		"curChapter",
 	];

@@ -16,6 +16,8 @@ const convertBookToCamelCase = (book) => ({
 	note: book.note,
 	repeatCount: book.repeat_count ?? 0,
 	repeatDates: book.repeat_dates ?? [],
+	repeatScores: book.repeat_scores ?? [],
+	finishScore: book.finish_score ?? null,
 	dateCreated: book.date_created,
 	lastUpdated: book.last_updated,
 	key: book.key,
@@ -137,6 +139,8 @@ const COLUMNS = {
 	note: "note",
 	repeatCount: "repeat_count",
 	repeatDates: "repeat_dates",
+	repeatScores: "repeat_scores",
+	finishScore: "finish_score",
 	key: "key",
 };
 

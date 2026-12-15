@@ -114,6 +114,8 @@ export const validateBookPatch = (req, res, next) => {
 		"dateCompleted",
 		"repeatCount",
 		"repeatDates",
+		"repeatScores",
+		"finishScore",
 		"series",
 	];
 	// for status

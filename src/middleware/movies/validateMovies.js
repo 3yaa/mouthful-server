@@ -118,6 +118,8 @@ export const validateMoviePatch = (req, res, next) => {
 		"dateCompleted",
 		"repeatCount",
 		"repeatDates",
+		"repeatScores",
+		"finishScore",
 		"series",
 	];
 	// for status

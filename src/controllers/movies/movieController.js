@@ -78,6 +78,8 @@ const convertMovieToCamelCase = (movie) => ({
 	note: movie.note,
 	repeatCount: movie.repeat_count ?? 0,
 	repeatDates: movie.repeat_dates ?? [],
+	repeatScores: movie.repeat_scores ?? [],
+	finishScore: movie.finish_score ?? null,
 	imdbId: movie.imdb_id,
 	tmdbId: movie.tmdb_id,
 	userId: movie.user_id,
@@ -210,6 +212,8 @@ const COLUMNS = {
 	note: "note",
 	repeatCount: "repeat_count",
 	repeatDates: "repeat_dates",
+	repeatScores: "repeat_scores",
+	finishScore: "finish_score",
 	imdbId: "imdb_id",
 	tmdbId: "tmdb_id",
 };
