@@ -13,9 +13,7 @@ const isInvalidRepeatDate = (date) =>
 const isInvalidRepeatScore = (mu) =>
 	mu !== null && (typeof mu !== "number" || !Number.isFinite(mu));
 
-// times rewatched/reread/replayed, dated from the latest back -- ones counted before dates were kept have none
-// scores line up with the dates from the latest back too, so they may come alone when only the latest one moves
-// finishScore is what the first time through ended on, the history's first entry
+// times rewatched/reread/replayed, dated from the latest back
 export const repeatError = ({
 	repeatCount,
 	repeatDates,
