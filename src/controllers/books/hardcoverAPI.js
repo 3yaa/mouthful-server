@@ -78,10 +78,9 @@ async function gql(query, variables = {}, attempt = 0) {
 // 1st call -- book
 
 const BOOK_METADATA = `
-	first_edition { country { code2 } }
 	description
 	cached_tags
-	contributions { contribution author { name country { code2 } } }
+	contributions { contribution author { name } }
 `;
 
 function authorsOf(doc) {
@@ -91,16 +90,6 @@ function authorsOf(doc) {
 		)
 		.map(({ author }) => author)
 		.filter((author) => author?.name);
-}
-
-function countryCode(record) {
-	const code = record?.country?.code2?.trim().toUpperCase();
-	return code && /^[A-Z]{2}$/.test(code) ? code : null;
-}
-
-function bookOrigin(book, author) {
-	const code = countryCode(author) ?? countryCode(book.first_edition);
-	return code ? [code] : [];
 }
 
 // Hardcover mixes plain text and HTML. return text for rendering in React.
@@ -129,7 +118,6 @@ function bookMetadata(book) {
 
 	return {
 		authors: authors.map((author) => author.name),
-		originCountry: bookOrigin(book, authors[0]),
 		description: synopsis(book.description),
 		genres: [...new Set(genres)].slice(0, 20),
 	};
@@ -434,11 +422,6 @@ export async function hardcoverMetadata(id) {
 	return bookMetadata(book);
 }
 
-// standalone backfill
-export async function hardcoverOrigin(id) {
-	return (await hardcoverMetadata(id)).originCountry;
-}
-
 // direct lookup by hardcover book id -- used to reload an existing library
 async function bookById(id) {
 	const data = await gql(
@@ -477,7 +460,6 @@ async function assembleBook(book) {
 		title: fullBook.title,
 		subtitle: fullBook.subtitle,
 		author_name: fullBook.authors,
-		originCountry: fullBook.originCountry,
 		genres: fullBook.genres,
 		description: fullBook.description,
 		first_publish_year: fullBook.first_publish_year,
