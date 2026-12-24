@@ -7,6 +7,7 @@ const MANGA_FIELDS = `
   id
   status
   countryOfOrigin
+  genres
   chapters
   averageScore
   title { romaji english }
@@ -117,6 +118,7 @@ function assembleManga(media) {
 	return {
 		anilist_id: media.id,
 		originCountry: mangaOrigin(media),
+		genres: media.genres ?? [],
 		title: titleOf(media),
 		author_name: creatorsOf(media),
 		first_publish_year: media.startDate?.year ?? null,

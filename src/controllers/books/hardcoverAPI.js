@@ -77,8 +77,12 @@ async function gql(query, variables = {}, attempt = 0) {
 
 // 1st call -- book
 
-const AUTHOR_FIELDS =
-	"contributions { contribution author { name country { code2 } } }";
+const BOOK_METADATA = `
+	first_edition { country { code2 } }
+	description
+	cached_tags
+	contributions { contribution author { name country { code2 } } }
+`;
 
 function authorsOf(doc) {
 	return (doc.contributions ?? [])
@@ -89,10 +93,46 @@ function authorsOf(doc) {
 		.filter((author) => author?.name);
 }
 
-// stores the first credited author -- never use translator
-function authorOrigin(author) {
-	const code = author?.country?.code2?.trim().toUpperCase();
-	return code && /^[A-Z]{2}$/.test(code) ? [code] : [];
+function countryCode(record) {
+	const code = record?.country?.code2?.trim().toUpperCase();
+	return code && /^[A-Z]{2}$/.test(code) ? code : null;
+}
+
+function bookOrigin(book, author) {
+	const code = countryCode(author) ?? countryCode(book.first_edition);
+	return code ? [code] : [];
+}
+
+// Hardcover mixes plain text and HTML. return text for rendering in React.
+function synopsis(value) {
+	if (!value) return null;
+	const text = value
+		.replace(/<br\s*\/?>/gi, "\n")
+		.replace(/<\/(?:p|div|li)>/gi, "\n\n")
+		.replace(/<\/?[a-z][^>]*>/gi, "")
+		.replace(/&nbsp;/gi, " ")
+		.replace(/&(?:apos|#39|#x27);/gi, "'")
+		.replace(/&quot;/gi, '"')
+		.replace(/&amp;/gi, "&")
+		.replace(/\r\n?/g, "\n")
+		.replace(/\n{3,}/g, "\n\n")
+		.trim();
+	return text.slice(0, 12000) || null;
+}
+
+function bookMetadata(book) {
+	const authors = authorsOf(book);
+	const tags = book.cached_tags?.Genre ?? [];
+	const genres = tags
+		.map(({ tag }) => tag?.trim())
+		.filter((tag) => tag && tag.length <= 50);
+
+	return {
+		authors: authors.map((author) => author.name),
+		originCountry: bookOrigin(book, authors[0]),
+		description: synopsis(book.description),
+		genres: [...new Set(genres)].slice(0, 20),
+	};
 }
 
 function cleanBookData(doc) {
@@ -157,7 +197,7 @@ async function withSeries(book) {
 		`query BookDetails($id: Int!) {
 			books(where: { id: { _eq: $id } }, limit: 1) {
 				subtitle
-				${AUTHOR_FIELDS}
+				${BOOK_METADATA}
 				book_series {
 					position
 					details
@@ -180,7 +220,7 @@ async function withSeries(book) {
 	);
 	const b = data?.books?.[0] ?? {};
 
-	const authors = authorsOf(b);
+	const metadata = bookMetadata(b);
 
 	// book covers -- every edition
 	const seen = new Set();
@@ -213,8 +253,8 @@ async function withSeries(book) {
 
 	return {
 		...book,
-		authors: authors.length ? authors.map((a) => a.name) : book.authors,
-		originCountry: authorOrigin(authors[0]),
+		...metadata,
+		authors: metadata.authors.length ? metadata.authors : book.authors,
 		subtitle: b.subtitle ?? null,
 		series,
 		covers,
@@ -380,18 +420,23 @@ export async function useHardcoverMultiAPI(req, res) {
 	}
 }
 
-export async function hardcoverOrigin(id) {
+export async function hardcoverMetadata(id) {
 	const data = await gql(
-		`query BookOrigin($id: Int!) {
+		`query BookMetadata($id: Int!) {
 			books(where: { id: { _eq: $id } }, limit: 1) {
-				${AUTHOR_FIELDS}
+				${BOOK_METADATA}
 			}
 		}`,
 		{ id: Number(id) },
 	);
 	const book = data?.books?.[0];
 	if (!book) throw new Error("Book not found in Hardcover");
-	return authorOrigin(authorsOf(book)[0]);
+	return bookMetadata(book);
+}
+
+// standalone backfill
+export async function hardcoverOrigin(id) {
+	return (await hardcoverMetadata(id)).originCountry;
 }
 
 // direct lookup by hardcover book id -- used to reload an existing library
@@ -433,6 +478,8 @@ async function assembleBook(book) {
 		subtitle: fullBook.subtitle,
 		author_name: fullBook.authors,
 		originCountry: fullBook.originCountry,
+		genres: fullBook.genres,
+		description: fullBook.description,
 		first_publish_year: fullBook.first_publish_year,
 		time_spent: timeSpentOf(fullBook),
 		rating: fullBook.rating,

@@ -5,6 +5,7 @@ const convertMangaToCamelCase = (manga) => ({
 	id: manga.id,
 	title: manga.title,
 	originCountry: manga.origin_country ?? null,
+	genres: manga.genres ?? null,
 	author: manga.author,
 	cover: manga.cover ?? null,
 	chapters: manga.chapters,
@@ -131,6 +132,7 @@ export const getManga = async (req, res) => {
 const COLUMNS = {
 	title: "title",
 	originCountry: "origin_country",
+	genres: "genres",
 	author: "author",
 	cover: "cover",
 	chapters: "chapters",
@@ -240,6 +242,7 @@ export const createManga = async (req, res) => {
 		const {
 			title,
 			originCountry,
+			genres,
 			author,
 			cover: coverObj,
 			datePublished,
@@ -273,9 +276,10 @@ export const createManga = async (req, res) => {
       note,
       anilist_id,
       origin_country,
+      genres,
       user_id
     ) VALUES (
-      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
+      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18
     ) RETURNING *
 	`;
 		const values = [
@@ -295,6 +299,7 @@ export const createManga = async (req, res) => {
 			note,
 			anilistId,
 			originCountry ?? null,
+			genres ?? null,
 			userId,
 		];
 		const result = await pool.query(query, values);

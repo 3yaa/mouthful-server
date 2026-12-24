@@ -5,6 +5,8 @@ const convertBookToCamelCase = (book) => ({
 	id: book.id,
 	title: book.title,
 	originCountry: book.origin_country ?? null,
+	genres: book.genres ?? null,
+	description: book.description || null,
 	author: book.author,
 	cover: book.cover ?? null,
 	timeSpent: book.time_spent ?? null,
@@ -128,6 +130,8 @@ export const getBook = async (req, res) => {
 const COLUMNS = {
 	title: "title",
 	originCountry: "origin_country",
+	genres: "genres",
+	description: "description",
 	author: "author",
 	cover: "cover",
 	timeSpent: "time_spent",
@@ -223,6 +227,8 @@ export const createBook = async (req, res) => {
 		const {
 			title,
 			originCountry,
+			genres,
+			description,
 			author,
 			cover: coverObj,
 			datePublished,
@@ -252,9 +258,11 @@ export const createBook = async (req, res) => {
       time_spent,
       rating,
       origin_country,
+      genres,
+      description,
       user_id
     ) VALUES (
-      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
+      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
     ) RETURNING *
 	`;
 		const values = [
@@ -272,6 +280,8 @@ export const createBook = async (req, res) => {
 			timeSpent ?? null,
 			rating,
 			originCountry ?? null,
+			genres ?? null,
+			description ?? null,
 			userId,
 		];
 		const result = await pool.query(query, values);

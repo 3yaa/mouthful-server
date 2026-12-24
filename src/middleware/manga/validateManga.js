@@ -169,6 +169,7 @@ export const validateMangaRefresh = (req, res, next) => {
 	const allowedFields = [
 		"indirectUpdate",
 		"originCountry",
+		"genres",
 		"cover",
 		"chapters",
 		"rating",

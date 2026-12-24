@@ -168,6 +168,8 @@ export const validateBookRefresh = (req, res, next) => {
 	const allowedFields = [
 		"indirectUpdate",
 		"originCountry",
+		"genres",
+		"description",
 		"cover",
 		"timeSpent",
 		"rating",
@@ -202,7 +204,7 @@ export const validateBookRefresh = (req, res, next) => {
 		});
 	}
 
-	const problem = metadataError(req.body);
+	const problem = bookMetadataError(req.body);
 	if (problem)
 		return res.status(400).json({ success: false, message: problem });
 
@@ -295,9 +297,19 @@ export const validateBookCreate = (req, res, next) => {
 		}
 	}
 
-	const problem = metadataError(req.body);
+	const problem = bookMetadataError(req.body);
 	if (problem)
 		return res.status(400).json({ success: false, message: problem });
 
 	next();
 };
+
+function bookMetadataError(body) {
+	const { description } = body;
+	if (
+		description != null &&
+		(typeof description !== "string" || description.length > 12000)
+	)
+		return "Invalid book description";
+	return metadataError(body);
+}
