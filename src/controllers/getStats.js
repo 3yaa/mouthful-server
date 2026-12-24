@@ -33,20 +33,20 @@ export const getStats = async (req, res) => {
 			// avg score
 			pool.query(
 				`
-      SELECT 'movies' AS media, ROUND(AVG(score_mu / 200.0)::numeric, 1) AS avg_score
-        FROM movies WHERE user_id=$1 AND score_mu IS NOT NULL
-      UNION ALL
-      SELECT 'books', ROUND(AVG(score_mu / 200.0)::numeric, 1)
-        FROM books WHERE user_id=$1 AND score_mu IS NOT NULL
-      UNION ALL
-      SELECT 'shows', ROUND(AVG(score_mu / 200.0)::numeric, 1)
-        FROM shows WHERE user_id=$1 AND score_mu IS NOT NULL
-      UNION ALL
-      SELECT 'games', ROUND(AVG(score_mu / 200.0)::numeric, 1)
-        FROM games WHERE user_id=$1 AND score_mu IS NOT NULL
-      UNION ALL
-      SELECT 'manga', ROUND(AVG(score_mu / 200.0)::numeric, 1)
-        FROM manga WHERE user_id=$1 AND score_mu IS NOT NULL
+      SELECT media, ROUND(AVG(score_mu / 200.0)::numeric, 1) AS avg_score
+      FROM (
+        SELECT 'movies' AS media, score_mu FROM movies WHERE user_id=$1
+        UNION ALL
+        SELECT 'books', score_mu FROM books WHERE user_id=$1
+        UNION ALL
+        SELECT 'shows', score_mu FROM shows WHERE user_id=$1
+        UNION ALL
+        SELECT 'games', score_mu FROM games WHERE user_id=$1
+        UNION ALL
+        SELECT 'manga', score_mu FROM manga WHERE user_id=$1
+      ) AS scores
+      WHERE score_mu IS NOT NULL
+      GROUP BY ROLLUP (media)
       `,
 				[userId],
 			),
@@ -93,10 +93,14 @@ export const getStats = async (req, res) => {
 			}
 			stats[row.media][row.status] = Number(row.count);
 		}
-		// avg score
+		// ROLLUP averages all rated items before rounding the individual lists.
+		let overallAverage = null;
 		for (const row of avgResult.rows) {
 			// AVG over no scored rows is NULL, not 0
-			if (stats[row.media] && row.avg_score != null) {
+			if (row.avg_score == null) continue;
+			if (row.media == null) {
+				overallAverage = Number(row.avg_score);
+			} else if (stats[row.media]) {
 				stats[row.media].avgScore = Number(row.avg_score);
 			}
 		}
@@ -132,6 +136,7 @@ export const getStats = async (req, res) => {
 		res.json({
 			success: true,
 			data: stats,
+			overallAverage,
 			recent: recent,
 		});
 	} catch (error) {
