@@ -1,6 +1,6 @@
 import dotenv from "dotenv";
 import { checkDuplicate } from "../utils/checkDuplicate.js";
-import { httpFetch } from "../utils/httpFetch.js";
+import { httpFetch, retryDelayMs } from "../utils/httpFetch.js";
 
 dotenv.config();
 
@@ -56,15 +56,16 @@ async function gql(query, variables = {}, attempt = 0) {
 
 	// queue
 	if (res.status === 429 && attempt < MAX_429_RETRIES) {
-		const retryAfter = Number(res.headers.get("retry-after") ?? 1);
 		tokens = 0;
 		lastRefill = Date.now();
-		await sleep((retryAfter + 1) * 1000);
+		await sleep(retryDelayMs(res, attempt));
 		return gql(query, variables, attempt + 1);
 	}
 
 	if (!res.ok) {
-		throw new Error(`HTTP ${res.status}: ${await res.text()}`);
+		const error = new Error(`HTTP ${res.status}: ${await res.text()}`);
+		error.status = res.status;
+		throw error;
 	}
 
 	const json = await res.json();
@@ -76,17 +77,26 @@ async function gql(query, variables = {}, attempt = 0) {
 
 // 1st call -- book
 
-//
-function cleanBookData(doc) {
-	// contribution entries with no `contribution` role (or "Author") are the real authors the rest are illustrators / translators / narrators
-	const authors = (doc.contributions ?? [])
+const AUTHOR_FIELDS =
+	"contributions { contribution author { name country { code2 } } }";
+
+function authorsOf(doc) {
+	return (doc.contributions ?? [])
 		.filter(
-			(contributon) =>
-				!contributon.contribution ||
-				contributon.contribution == "Author",
+			({ contribution }) => !contribution || contribution === "Author",
 		)
-		.map((contribution) => contribution.author?.name)
-		.filter(Boolean);
+		.map(({ author }) => author)
+		.filter((author) => author?.name);
+}
+
+// stores the first credited author -- never use translator
+function authorOrigin(author) {
+	const code = author?.country?.code2?.trim().toUpperCase();
+	return code && /^[A-Z]{2}$/.test(code) ? [code] : [];
+}
+
+function cleanBookData(doc) {
+	const authors = authorsOf(doc).map((author) => author.name);
 
 	return {
 		id: doc.id,
@@ -147,6 +157,7 @@ async function withSeries(book) {
 		`query BookDetails($id: Int!) {
 			books(where: { id: { _eq: $id } }, limit: 1) {
 				subtitle
+				${AUTHOR_FIELDS}
 				book_series {
 					position
 					details
@@ -169,7 +180,7 @@ async function withSeries(book) {
 	);
 	const b = data?.books?.[0] ?? {};
 
-	const { ...cleanBook } = book;
+	const authors = authorsOf(b);
 
 	// book covers -- every edition
 	const seen = new Set();
@@ -201,7 +212,9 @@ async function withSeries(book) {
 		.sort((a, z) => Number(z.featured) - Number(a.featured));
 
 	return {
-		...cleanBook,
+		...book,
+		authors: authors.length ? authors.map((a) => a.name) : book.authors,
+		originCountry: authorOrigin(authors[0]),
 		subtitle: b.subtitle ?? null,
 		series,
 		covers,
@@ -367,6 +380,20 @@ export async function useHardcoverMultiAPI(req, res) {
 	}
 }
 
+export async function hardcoverOrigin(id) {
+	const data = await gql(
+		`query BookOrigin($id: Int!) {
+			books(where: { id: { _eq: $id } }, limit: 1) {
+				${AUTHOR_FIELDS}
+			}
+		}`,
+		{ id: Number(id) },
+	);
+	const book = data?.books?.[0];
+	if (!book) throw new Error("Book not found in Hardcover");
+	return authorOrigin(authorsOf(book)[0]);
+}
+
 // direct lookup by hardcover book id -- used to reload an existing library
 async function bookById(id) {
 	const data = await gql(
@@ -377,7 +404,6 @@ async function bookById(id) {
 				release_year
 				pages
 				rating
-				contributions { contribution author { name } }
 			}
 		}`,
 		{ id: Number(id) },
@@ -406,6 +432,7 @@ async function assembleBook(book) {
 		title: fullBook.title,
 		subtitle: fullBook.subtitle,
 		author_name: fullBook.authors,
+		originCountry: fullBook.originCountry,
 		first_publish_year: fullBook.first_publish_year,
 		time_spent: timeSpentOf(fullBook),
 		rating: fullBook.rating,

@@ -1,3 +1,4 @@
+import { metadataError } from "../validateMetadata.js";
 import { repeatError } from "../validateRepeats.js";
 
 const MAX_NOTE_LENGTH = 1000;
@@ -167,6 +168,7 @@ export const validateMangaRefresh = (req, res, next) => {
 	const updates = req.body;
 	const allowedFields = [
 		"indirectUpdate",
+		"originCountry",
 		"cover",
 		"chapters",
 		"rating",
@@ -207,6 +209,10 @@ export const validateMangaRefresh = (req, res, next) => {
 		});
 	}
 	if (badLength(updates.chapterLength)) return lengthError(res);
+
+	const problem = metadataError(req.body);
+	if (problem)
+		return res.status(400).json({ success: false, message: problem });
 
 	// a reload never counts as activity
 	req.isRefresh = true;
@@ -323,6 +329,10 @@ export const validateMangaCreate = (req, res, next) => {
 			});
 		}
 	}
+
+	const problem = metadataError(req.body);
+	if (problem)
+		return res.status(400).json({ success: false, message: problem });
 
 	next();
 };

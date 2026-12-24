@@ -1,4 +1,4 @@
-import { httpFetch } from "../../../utils/httpFetch.js";
+import { httpFetch, retryDelayMs } from "../../../utils/httpFetch.js";
 
 const ENDPOINT = "https://graphql.anilist.co";
 // 30 req per min
@@ -47,8 +47,7 @@ async function anilistCall(query, variables, attempt = 0) {
 	});
 	// retry
 	if (response.status === 429 && attempt < MAX_429_RETRIES) {
-		const retryAfter = Number(response.headers.get("retry-after") ?? 60);
-		await sleep((retryAfter + 1) * 1000);
+		await sleep(retryDelayMs(response, attempt));
 		return anilistCall(query, variables, attempt + 1);
 	}
 	// fail

@@ -1,3 +1,4 @@
+import { tmdbMetadata } from "../../utils/mediaMetadata.js";
 import { checkDuplicate } from "../../utils/checkDuplicate.js";
 import { getLogoUrls } from "../../utils/tmdbLogo.js";
 import { getBackdropUrls, getPosterUrls } from "../../utils/tmdbArtwork.js";
@@ -126,6 +127,7 @@ export async function getTmdbShowEnrichment(tmdbId, withRuntimes = false) {
 	const backdrops = getBackdropUrls(show.images, show.backdrop_path);
 
 	const processedShow = {
+		...tmdbMetadata(show),
 		released_date: getReleaseYear(show.first_air_date),
 		imdbId: show.external_ids?.imdb_id ?? null,
 		creator: getCreator(show),

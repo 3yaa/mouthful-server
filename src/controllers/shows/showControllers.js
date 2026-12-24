@@ -12,6 +12,8 @@ export const convertShowToCamelCase = (show) => ({
 	id: show.id,
 	dateCreated: show.date_created,
 	title: show.title,
+	genres: show.genres ?? null,
+	originCountry: show.origin_country ?? null,
 	creator: show.creator,
 	posterUrl: show.poster_url,
 	backdropUrl: show.backdrop_url,
@@ -162,6 +164,8 @@ export const getShow = async (req, res) => {
 // api -> db
 const COLUMNS = {
 	title: "title",
+	genres: "genres",
+	originCountry: "origin_country",
 	creator: "creator",
 	posterUrl: "poster_url",
 	backdropUrl: "backdrop_url",
@@ -339,6 +343,8 @@ export const createShow = async (req, res) => {
 		const userId = req.user.id;
 		const {
 			title,
+			genres,
+			originCountry,
 			creator,
 			posterUrl,
 			backdropUrl,
@@ -383,9 +389,11 @@ export const createShow = async (req, res) => {
       imdb_id,
       anilist_id,
       franchise_poster,
+      origin_country,
+      genres,
       user_id
     ) VALUES (
-      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19
+      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21
     ) RETURNING *
   `;
 		const values = [
@@ -407,6 +415,8 @@ export const createShow = async (req, res) => {
 			imdbId ?? null,
 			anilistId ?? null,
 			typeof franchisePoster === "boolean" ? franchisePoster : null,
+			originCountry ?? null,
+			genres ?? null,
 			userId,
 		];
 		const result = await pool.query(query, values);

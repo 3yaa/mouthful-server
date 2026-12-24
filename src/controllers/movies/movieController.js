@@ -60,6 +60,7 @@ const convertMovieToCamelCase = (movie) => ({
 	id: movie.id,
 	dateCreated: movie.date_created,
 	title: movie.title,
+	originCountry: movie.origin_country ?? null,
 	director: movie.director,
 	cover: movie.cover ?? null,
 	backdropUrl: movie.backdrop_url,
@@ -197,6 +198,7 @@ export const getMovie = async (req, res) => {
 
 const COLUMNS = {
 	title: "title",
+	originCountry: "origin_country",
 	director: "director",
 	cover: "cover",
 	backdropUrl: "backdrop_url",
@@ -307,6 +309,7 @@ export const createMovie = async (req, res) => {
 		const userId = req.user.id;
 		const {
 			title,
+			originCountry,
 			director,
 			cover: coverObj,
 			backdropUrl,
@@ -341,9 +344,10 @@ export const createMovie = async (req, res) => {
       note,
       imdb_id,
       tmdb_id,
+      origin_country,
       user_id
     ) VALUES (
-      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
+      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18
     ) RETURNING *
   `;
 		const values = [
@@ -363,6 +367,7 @@ export const createMovie = async (req, res) => {
 			note,
 			imdbId ?? null,
 			tmdbId,
+			originCountry ?? null,
 			userId,
 		];
 		const result = await pool.query(query, values);

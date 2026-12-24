@@ -1,3 +1,4 @@
+import { metadataError } from "../validateMetadata.js";
 import { repeatError } from "../validateRepeats.js";
 
 const MAX_NOTE_LENGTH = 1000;
@@ -18,11 +19,6 @@ const isInvalidImdbId = (id) =>
 
 // the table checks the same -- a movie is identified by its tmdb id
 const isInvalidTmdbId = (id) => !/^\d{1,20}$/.test(String(id));
-
-const isInvalidGenres = (genres) =>
-	!Array.isArray(genres) ||
-	genres.length > 20 ||
-	genres.some((g) => typeof g !== "string" || !g || g.length > 50);
 
 const isInvalidMinutes = (minutes) =>
 	!Number.isInteger(minutes) || minutes <= 0 || minutes > 1_000_000;
@@ -165,6 +161,7 @@ export const validateMovieRefresh = (req, res, next) => {
 	const updates = req.body;
 	const allowedFields = [
 		"indirectUpdate",
+		"originCountry",
 		"cover",
 		"backdropUrl",
 		"logoUrl",
@@ -208,16 +205,6 @@ export const validateMovieRefresh = (req, res, next) => {
 			});
 		}
 	}
-	// genres
-	if (updates.genres !== undefined && updates.genres !== null) {
-		if (isInvalidGenres(updates.genres)) {
-			return res.status(400).json({
-				success: false,
-				message:
-					"Invalid genres field provided (must be string[] or null)",
-			});
-		}
-	}
 	// runtime
 	if (updates.runtime != null && isInvalidMinutes(updates.runtime)) {
 		return res.status(400).json({
@@ -226,22 +213,18 @@ export const validateMovieRefresh = (req, res, next) => {
 		});
 	}
 
+	const problem = metadataError(req.body);
+	if (problem)
+		return res.status(400).json({ success: false, message: problem });
+
 	// a reload never counts as activity
 	req.isRefresh = true;
 	next();
 };
 
 export const validateMovieCreate = (req, res, next) => {
-	const {
-		title,
-		dateReleased,
-		status,
-		imdbId,
-		tmdbId,
-		cover,
-		genres,
-		runtime,
-	} = req.body;
+	const { title, dateReleased, status, imdbId, tmdbId, cover, runtime } =
+		req.body;
 	// REQUIRED FIELDS
 	// title
 	if (!title || title.trim() === "") {
@@ -310,16 +293,6 @@ export const validateMovieCreate = (req, res, next) => {
 			});
 		}
 	}
-	// genres
-	if (genres !== undefined && genres !== null) {
-		if (isInvalidGenres(genres)) {
-			return res.status(400).json({
-				success: false,
-				message:
-					"Invalid genres field provided (must be string[] or null)",
-			});
-		}
-	}
 	// runtime
 	if (runtime != null && isInvalidMinutes(runtime)) {
 		return res.status(400).json({
@@ -327,6 +300,10 @@ export const validateMovieCreate = (req, res, next) => {
 			message: "Invalid runtime field provided (must be minutes or null)",
 		});
 	}
+
+	const problem = metadataError(req.body);
+	if (problem)
+		return res.status(400).json({ success: false, message: problem });
 
 	next();
 };

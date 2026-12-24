@@ -1,3 +1,4 @@
+import { tmdbMetadata } from "../utils/mediaMetadata.js";
 import dotenv from "dotenv";
 import { checkDuplicate } from "../utils/checkDuplicate.js";
 import { getLogoUrls } from "../utils/tmdbLogo.js";
@@ -53,9 +54,6 @@ const getDirector = (credits) =>
 		.filter((member) => member.job === "Director")
 		.map((member) => member.name)
 		.join(", ") || null;
-
-// tmdb lists the main genres first
-const getGenres = (details) => (details.genres ?? []).map((g) => g.name);
 
 const getReleaseYear = (releaseDate) => {
 	const year = parseInt(releaseDate?.slice(0, 4));
@@ -189,7 +187,7 @@ export async function useMovieTmdbAPI(req, res) {
 				title: movieTitle,
 				director: getDirector(details.credits),
 				released_date: releasedYear,
-				genres: getGenres(details),
+				...tmdbMetadata(details),
 				runtime: details.runtime || null,
 				imdbRating: imdbId ? (ratings[imdbId]?.rating ?? null) : null,
 				poster_url: posters[0] ?? null,
@@ -239,7 +237,7 @@ export async function useMovieTmdbRefreshAPI(req, res) {
 				title: details.title,
 				director: getDirector(details.credits),
 				released_date: getReleaseYear(details.release_date),
-				genres: getGenres(details),
+				...tmdbMetadata(details),
 				runtime: details.runtime || null,
 				imdbRating: imdbId ? (ratings[imdbId]?.rating ?? null) : null,
 				poster_url: posters[0] ?? null,

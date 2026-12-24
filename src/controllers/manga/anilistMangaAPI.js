@@ -1,3 +1,4 @@
+import { mangaOrigin } from "../utils/mediaMetadata.js";
 import { anilistRequest } from "../shows/anime/externalCalls/anilistClient.js";
 import { checkDuplicate } from "../utils/checkDuplicate.js";
 
@@ -5,6 +6,7 @@ import { checkDuplicate } from "../utils/checkDuplicate.js";
 const MANGA_FIELDS = `
   id
   status
+  countryOfOrigin
   chapters
   averageScore
   title { romaji english }
@@ -114,6 +116,7 @@ function assembleManga(media) {
 
 	return {
 		anilist_id: media.id,
+		originCountry: mangaOrigin(media),
 		title: titleOf(media),
 		author_name: creatorsOf(media),
 		first_publish_year: media.startDate?.year ?? null,

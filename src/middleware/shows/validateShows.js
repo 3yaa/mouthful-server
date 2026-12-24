@@ -1,3 +1,4 @@
+import { metadataError } from "../validateMetadata.js";
 import { repeatError } from "../validateRepeats.js";
 
 const MAX_NOTE_LENGTH = 1000;
@@ -195,6 +196,8 @@ export const validateShowRefresh = (req, res, next) => {
 	const updates = req.body;
 	const allowedFields = [
 		"indirectUpdate",
+		"originCountry",
+		"genres",
 		"posterUrl",
 		"backdropUrl",
 		"logoUrl",
@@ -223,6 +226,10 @@ export const validateShowRefresh = (req, res, next) => {
 			message: "Invalid refresh field provided",
 		});
 	}
+
+	const problem = metadataError(req.body);
+	if (problem)
+		return res.status(400).json({ success: false, message: problem });
 
 	// a reload never counts as activity
 	req.isRefresh = true;
@@ -275,6 +282,10 @@ export const validateShowCreate = (req, res, next) => {
 		}
 		req.body.dateReleased = parsedYear;
 	}
+
+	const problem = metadataError(req.body);
+	if (problem)
+		return res.status(400).json({ success: false, message: problem });
 
 	next();
 };

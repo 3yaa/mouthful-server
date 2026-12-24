@@ -4,6 +4,7 @@ import { activityStamp } from "../utils/recentActivity.js";
 const convertMangaToCamelCase = (manga) => ({
 	id: manga.id,
 	title: manga.title,
+	originCountry: manga.origin_country ?? null,
 	author: manga.author,
 	cover: manga.cover ?? null,
 	chapters: manga.chapters,
@@ -129,6 +130,7 @@ export const getManga = async (req, res) => {
 
 const COLUMNS = {
 	title: "title",
+	originCountry: "origin_country",
 	author: "author",
 	cover: "cover",
 	chapters: "chapters",
@@ -237,6 +239,7 @@ export const createManga = async (req, res) => {
 		const userId = req.user.id;
 		const {
 			title,
+			originCountry,
 			author,
 			cover: coverObj,
 			datePublished,
@@ -269,9 +272,10 @@ export const createManga = async (req, res) => {
       date_completed,
       note,
       anilist_id,
+      origin_country,
       user_id
     ) VALUES (
-      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
+      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
     ) RETURNING *
 	`;
 		const values = [
@@ -290,6 +294,7 @@ export const createManga = async (req, res) => {
 			dateCompleted,
 			note,
 			anilistId,
+			originCountry ?? null,
 			userId,
 		];
 		const result = await pool.query(query, values);

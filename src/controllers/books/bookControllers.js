@@ -4,6 +4,7 @@ import { activityStamp } from "../utils/recentActivity.js";
 const convertBookToCamelCase = (book) => ({
 	id: book.id,
 	title: book.title,
+	originCountry: book.origin_country ?? null,
 	author: book.author,
 	cover: book.cover ?? null,
 	timeSpent: book.time_spent ?? null,
@@ -126,6 +127,7 @@ export const getBook = async (req, res) => {
 
 const COLUMNS = {
 	title: "title",
+	originCountry: "origin_country",
 	author: "author",
 	cover: "cover",
 	timeSpent: "time_spent",
@@ -220,6 +222,7 @@ export const createBook = async (req, res) => {
 		const userId = req.user.id;
 		const {
 			title,
+			originCountry,
 			author,
 			cover: coverObj,
 			datePublished,
@@ -248,9 +251,10 @@ export const createBook = async (req, res) => {
       key,
       time_spent,
       rating,
+      origin_country,
       user_id
     ) VALUES (
-      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
+      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
     ) RETURNING *
 	`;
 		const values = [
@@ -267,6 +271,7 @@ export const createBook = async (req, res) => {
 			key,
 			timeSpent ?? null,
 			rating,
+			originCountry ?? null,
 			userId,
 		];
 		const result = await pool.query(query, values);

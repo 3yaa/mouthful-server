@@ -1,3 +1,4 @@
+import { metadataError } from "../validateMetadata.js";
 import { repeatError } from "../validateRepeats.js";
 
 const MAX_NOTE_LENGTH = 1000;
@@ -108,6 +109,7 @@ export const validateBookPatch = (req, res, next) => {
 	const updates = req.body;
 	const allowedFields = [
 		"indirectUpdate",
+		"originCountry",
 		"score",
 		"status",
 		"note",
@@ -153,6 +155,10 @@ export const validateBookPatch = (req, res, next) => {
 		});
 	}
 
+	const problem = metadataError(req.body);
+	if (problem)
+		return res.status(400).json({ success: false, message: problem });
+
 	next();
 };
 
@@ -161,6 +167,7 @@ export const validateBookRefresh = (req, res, next) => {
 	const updates = req.body;
 	const allowedFields = [
 		"indirectUpdate",
+		"originCountry",
 		"cover",
 		"timeSpent",
 		"rating",
@@ -194,6 +201,10 @@ export const validateBookRefresh = (req, res, next) => {
 				"Invalid timeSpent field provided (must be minutes or null)",
 		});
 	}
+
+	const problem = metadataError(req.body);
+	if (problem)
+		return res.status(400).json({ success: false, message: problem });
 
 	// a reload never counts as activity
 	req.isRefresh = true;
@@ -283,6 +294,10 @@ export const validateBookCreate = (req, res, next) => {
 			});
 		}
 	}
+
+	const problem = metadataError(req.body);
+	if (problem)
+		return res.status(400).json({ success: false, message: problem });
 
 	next();
 };
