@@ -6,6 +6,11 @@ import { corsOptions } from "./src/config/cors.js";
 //
 import { authRouter } from "./src/routes/authRouter.js";
 import { authenticateToken } from "./src/middleware/authenticateToken.js";
+import {
+	clientLimit,
+	userLimit,
+	externalLimit,
+} from "./src/middleware/rateLimits.js";
 import { requireGateway } from "./src/middleware/requireGateway.js";
 //
 import { booksAPIRouter } from "./src/routes/books/booksAPIRoute.js";
@@ -39,6 +44,7 @@ const HOST = "127.0.0.1";
 const PORT = process.env.PORT || 3000;
 
 app.use(requireGateway(process.env.MOUTHFUL_GATEWAY_SECRET));
+app.use(clientLimit);
 
 // cors
 app.use(cors(corsOptions));
@@ -55,21 +61,27 @@ app.use("/auth", authRouter);
 
 // auth
 app.use(authenticateToken);
+app.use(userLimit);
 
 // stat
 app.get("/stats", getStats);
 
 // shared across movie/show
-app.get("/show-cast", validateTmdbCastAPI, useTmdbShowCastAPI);
-app.get("/movie-cast", validateTmdbCastAPI, useTmdbMovieCastAPI);
-app.get("/actor-works", validateTmdbActorWorksAPI, useTmdbActorWorksAPI);
+app.get("/show-cast", externalLimit, validateTmdbCastAPI, useTmdbShowCastAPI);
+app.get("/movie-cast", externalLimit, validateTmdbCastAPI, useTmdbMovieCastAPI);
+app.get(
+	"/actor-works",
+	externalLimit,
+	validateTmdbActorWorksAPI,
+	useTmdbActorWorksAPI,
+);
 
 // media external api routers
-app.use("/shows-api", showsAPIRouter);
-app.use("/movies-api", moviesAPIRouter);
-app.use("/books-api", booksAPIRouter);
-app.use("/games-api", gamesAPIRouter);
-app.use("/manga-api", mangaAPIRouter);
+app.use("/shows-api", externalLimit, showsAPIRouter);
+app.use("/movies-api", externalLimit, moviesAPIRouter);
+app.use("/books-api", externalLimit, booksAPIRouter);
+app.use("/games-api", externalLimit, gamesAPIRouter);
+app.use("/manga-api", externalLimit, mangaAPIRouter);
 // media internal api routers
 app.use("/shows", showsRouter);
 app.use("/movies", moviesRouter);

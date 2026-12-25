@@ -1,3 +1,8 @@
+import {
+	loginLimit,
+	registrationLimit,
+	refreshLimit,
+} from "../middleware/rateLimits.js";
 import express from "express";
 import { loginUser } from "../controllers/auth/loginController.js";
 import { logoutUser } from "../controllers/auth/logoutController.js";
@@ -9,11 +14,22 @@ import { validateRegister, isEmailDup } from "../middleware/validateAuth.js";
 
 const authRouter = express.Router();
 // login
-authRouter.post("/login", validateLogin, loginUser);
+authRouter.post("/login", loginLimit, validateLogin, loginUser);
 authRouter.get("/logout", logoutUser);
 // get refresh
-authRouter.get("/refresh", validateRefreshTokenCookie, refreshToken);
+authRouter.get(
+	"/refresh",
+	refreshLimit,
+	validateRefreshTokenCookie,
+	refreshToken,
+);
 // register
-authRouter.post("/register", validateRegister, isEmailDup, registerUser);
+authRouter.post(
+	"/register",
+	registrationLimit,
+	validateRegister,
+	isEmailDup,
+	registerUser,
+);
 
 export { authRouter };
