@@ -7,8 +7,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const POOL_RECHECK_MS = 7 * DAY;
 const LIBRARY_RECHECK_MS = DAY;
 const SAVE_AFTER_MS = 10_000;
-// tmdb paces a key at ~45 calls a second
-const LOOKUPS_PER_SEC = 35;
+// leave room under the shared TMDB cap
+const LOOKUPS_PER_SEC = 16;
 
 let ids = null;
 let saving = null;

@@ -8,6 +8,7 @@ export async function getTimesToBeat(igdbIds) {
 		const response = await makeIgdbRequestWithRety(
 			`fields game_id, hastily, normally, completely; where game_id = (${ids.join(",")}); limit ${ids.length};`,
 			"game_time_to_beats",
+			AbortSignal.timeout(3000),
 		);
 		if (!response.ok) return {};
 		const rows = await response.json();
@@ -20,7 +21,8 @@ export async function getTimesToBeat(igdbIds) {
 		);
 	} catch (error) {
 		// a game is still worth adding without one
-		console.error("IGDB time to beat failed: ", error.message);
+		if (error.name !== "TimeoutError")
+			console.error("IGDB time to beat failed: ", error.message);
 		return {};
 	}
 }

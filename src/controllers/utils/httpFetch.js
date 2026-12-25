@@ -1,42 +1,39 @@
-const DEFAULT_MS = 15_000;
+import { policies, providerQueue } from "./providerLimits.js";
 
-export function httpFetch(url, options = {}, ms = DEFAULT_MS) {
-	return fetch(url, { ...options, signal: AbortSignal.timeout(ms) });
+const queues = new Map(
+	Object.entries(policies).map(([host, policy]) => [
+		host,
+		providerQueue(host, policy),
+	]),
+);
+
+export async function httpFetch(url, options = {}, ms = 15_000) {
+	const host = new URL(url).hostname;
+	const enqueue = queues.get(host);
+	if (!enqueue) throw new Error("No request policy for " + host);
+	// preserve longer timeouts for background dataset downloads
+	const deadline = AbortSignal.timeout(Math.max(ms, 30_000));
+	const signal = options.signal
+		? AbortSignal.any([options.signal, deadline])
+		: deadline;
+	return enqueue(
+		() =>
+			fetch(url, {
+				...options,
+				redirect: "error",
+				signal: AbortSignal.any([signal, AbortSignal.timeout(ms)]),
+			}),
+		signal,
+	);
 }
 
-// leave a second for clock skew.
-export function retryDelayMs(response, attempt) {
-	const header = response.headers.get("retry-after")?.trim();
-	const delay =
-		header && /^\d+$/.test(header)
-			? Number(header) * 1000
-			: Date.parse(header) - Date.now();
-	const fallback = 60_000 * 2 ** attempt;
-	const wait =
-		(Number.isFinite(delay) && delay > 0
-			? Math.max(delay, 4000)
-			: fallback) + 1000;
-	// Node timers overflow at 2^31 ms. Stop rather than retry
-	if (wait > 2_147_483_647)
-		throw Object.assign(new Error("Retry interval too long"), {
-			status: 429,
+export async function fetchJson(url) {
+	const response = await httpFetch(url);
+	if (!response.ok) {
+		await response.body?.cancel();
+		throw Object.assign(new Error(`HTTP ${response.status}`), {
+			status: response.status,
 		});
-	return wait;
-}
-
-// tmdb answers 429 when pressed -- wait it out before giving up
-export async function fetchJson(url, tries = 3) {
-	for (let attempt = 1; ; attempt++) {
-		const r = await httpFetch(url);
-		if (r.ok) return r.json();
-		if (r.status !== 429 || attempt >= tries)
-			throw Object.assign(new Error(`HTTP ${r.status}`), {
-				status: r.status,
-			});
-		const wait = Math.min(
-			Number(r.headers.get("retry-after")) || attempt,
-			5,
-		);
-		await new Promise((done) => setTimeout(done, wait * 1000));
 	}
+	return response.json();
 }

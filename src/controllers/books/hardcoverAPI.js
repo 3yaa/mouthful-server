@@ -1,49 +1,13 @@
 import dotenv from "dotenv";
 import { checkDuplicate } from "../utils/checkDuplicate.js";
-import { httpFetch, retryDelayMs } from "../utils/httpFetch.js";
+import { httpFetch } from "../utils/httpFetch.js";
 
 dotenv.config();
 
 const MIN_COVER_WIDTH = 160;
 const MIN_COVER_HEIGHT = 270;
 
-// hardcover charges per top-level field
-const BURST = 5;
-const REFILL_PER_SEC = 1;
-const MAX_429_RETRIES = 3;
-//
-let queue = Promise.resolve();
-let tokens = BURST;
-let lastRefill = Date.now();
-//
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-function refill() {
-	const now = Date.now();
-	tokens = Math.min(
-		BURST,
-		tokens + ((now - lastRefill) * REFILL_PER_SEC) / 1000,
-	);
-	lastRefill = now;
-}
-
-async function takeToken() {
-	for (;;) {
-		refill();
-		if (tokens >= 1) {
-			tokens -= 1;
-			return;
-		}
-		await sleep(Math.ceil(((1 - tokens) * 1000) / REFILL_PER_SEC) + 50);
-	}
-}
-
-// gql query
-async function gql(query, variables = {}, attempt = 0) {
-	await new Promise((resolve) => {
-		queue = queue.then(takeToken).then(resolve, resolve);
-	});
-
+async function gql(query, variables = {}) {
 	const res = await httpFetch("https://api.hardcover.app/v1/graphql", {
 		method: "POST",
 		headers: {
@@ -53,14 +17,6 @@ async function gql(query, variables = {}, attempt = 0) {
 		},
 		body: JSON.stringify({ query, variables }),
 	});
-
-	// queue
-	if (res.status === 429 && attempt < MAX_429_RETRIES) {
-		tokens = 0;
-		lastRefill = Date.now();
-		await sleep(retryDelayMs(res, attempt));
-		return gql(query, variables, attempt + 1);
-	}
 
 	if (!res.ok) {
 		const error = new Error(`HTTP ${res.status}: ${await res.text()}`);

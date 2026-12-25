@@ -1,42 +1,14 @@
-import { httpFetch, retryDelayMs } from "../../../utils/httpFetch.js";
+import { httpFetch } from "../../../utils/httpFetch.js";
 
 const ENDPOINT = "https://graphql.anilist.co";
-// 30 req per min
-const RATE_LIMIT = 30;
-const WINDOW_MS = 60 * 1000;
 // AniList response TTL
 const CACHE_TTL = 12 * 60 * 60 * 1000;
 const CACHE_MAX = 500;
-const MAX_429_RETRIES = 3;
-// oldest first
-const recent = [];
 const cache = new Map();
 // the same request asked twice at once rides one call
 const inflight = new Map();
-//
-let queue = Promise.resolve();
-//
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// enforces anilist limits -- so don't cache a false negative
-async function takeSlot() {
-	for (;;) {
-		const now = Date.now();
-		while (recent.length && now - recent[0] >= WINDOW_MS) recent.shift();
-		if (recent.length < RATE_LIMIT) {
-			recent.push(now);
-			return;
-		}
-		await sleep(WINDOW_MS - (now - recent[0]) + 50);
-	}
-}
-
-async function anilistCall(query, variables, attempt = 0) {
-	await new Promise((resolve) => {
-		queue = queue.then(takeSlot).then(resolve, resolve);
-	});
-
-	//
+async function anilistCall(query, variables) {
 	const response = await httpFetch(ENDPOINT, {
 		method: "POST",
 		headers: {
@@ -45,11 +17,6 @@ async function anilistCall(query, variables, attempt = 0) {
 		},
 		body: JSON.stringify({ query, variables }),
 	});
-	// retry
-	if (response.status === 429 && attempt < MAX_429_RETRIES) {
-		await sleep(retryDelayMs(response, attempt));
-		return anilistCall(query, variables, attempt + 1);
-	}
 	// fail
 	if (!response.ok) {
 		const error = new Error(
