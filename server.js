@@ -6,6 +6,7 @@ import { corsOptions } from "./src/config/cors.js";
 //
 import { authRouter } from "./src/routes/authRouter.js";
 import { authenticateToken } from "./src/middleware/authenticateToken.js";
+import { requireGateway } from "./src/middleware/requireGateway.js";
 //
 import { booksAPIRouter } from "./src/routes/books/booksAPIRoute.js";
 import { moviesAPIRouter } from "./src/routes/movies/moviesAPIRoute.js";
@@ -33,7 +34,11 @@ import {
 import { scheduleNext } from "./src/controllers/imdbRating/imdbScheduler.js";
 
 const app = express();
+// tailscale funnel forwards requests to this IPv4 loopback address
+const HOST = "127.0.0.1";
 const PORT = process.env.PORT || 3000;
+
+app.use(requireGateway(process.env.MOUTHFUL_GATEWAY_SECRET));
 
 // cors
 app.use(cors(corsOptions));
@@ -72,8 +77,9 @@ app.use("/books", booksRouter);
 app.use("/games", gamesRouter);
 app.use("/manga", mangaRouter);
 
-app.listen(PORT, () => {
-	console.log(`server running on PORT: ${PORT}`);
+const server = app.listen(PORT, HOST, (error) => {
+	if (error) throw error;
+	console.log(`Server listening on http://${HOST}:${server.address().port}`);
 	Promise.all([getImdbRatings([]), getShowEpisodes("__warmup__")])
 		.then(() => {
 			console.log("IMDB datasets loaded");
