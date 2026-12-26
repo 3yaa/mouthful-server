@@ -29,6 +29,8 @@ import { moviesRouter } from "./src/routes/movies/moviesRoute.js";
 import { showsRouter } from "./src/routes/shows/showRoute.js";
 import { gamesRouter } from "./src/routes/games/gamesRoute.js";
 import { mangaRouter } from "./src/routes/manga/mangaRoute.js";
+import { saveBattle } from "./src/controllers/battleController.js";
+import { validateBattle } from "./src/middleware/validateMedia.js";
 import { getStats } from "./src/controllers/getStats.js";
 import { getImdbRatings } from "./src/controllers/imdbRating/imdbRatingCache.js";
 import { getShowEpisodes } from "./src/controllers/imdbRating/imdbEpRatingCache.js";
@@ -81,6 +83,8 @@ mount("/auth", authRouter);
 // auth
 app.use(authenticateToken);
 app.use(userLimit);
+
+app.patch("/battles/:list", validateBattle, saveBattle);
 
 // stat
 app.get("/stats", validateStats, getStats);

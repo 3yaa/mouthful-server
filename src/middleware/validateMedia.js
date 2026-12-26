@@ -141,3 +141,50 @@ function parseBody(req, res, next, allowBC) {
 	req.validated = data;
 	next();
 }
+
+// first rating belongs to the selected item
+const battleLists = new Set(["books", "movies", "shows", "games", "manga"]);
+
+export function validateBattle(req, res, next) {
+	const list = req.params.list;
+	const { ratings, anilistId } = req.body ?? {};
+	if (
+		!battleLists.has(list) ||
+		!Array.isArray(ratings) ||
+		!ratings.length ||
+		ratings.length > 6
+	)
+		return invalid(res, "Invalid battle");
+	if (
+		anilistId !== undefined &&
+		(list !== "shows" || !Number.isInteger(anilistId) || !id(anilistId))
+	)
+		return invalid(res, "Invalid anime part");
+
+	const seen = new Set();
+	for (const row of ratings) {
+		if (
+			!isObject(row) ||
+			!Number.isInteger(row.id) ||
+			!id(row.id) ||
+			seen.has(row.id)
+		)
+			return invalid(res, "Invalid or duplicate battle item");
+		if (
+			!isObject(row.score) ||
+			!validRating(row.score.mu) ||
+			!validRating(row.score.phi) ||
+			row.score.phi <= 0
+		)
+			return invalid(res, "Invalid battle rating");
+		if (
+			row.repeatAt !== undefined &&
+			(typeof row.repeatAt !== "string" ||
+				!Number.isFinite(Date.parse(row.repeatAt)))
+		)
+			return invalid(res, "Invalid repeat date");
+		seen.add(row.id);
+	}
+	req.validated = { list, ratings, anilistId };
+	next();
+}
