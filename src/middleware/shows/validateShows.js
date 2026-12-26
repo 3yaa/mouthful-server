@@ -1,3 +1,5 @@
+import { partsError } from "../validateMedia.js";
+import { isObject } from "../validateMetadata.js";
 import { repeatError } from "../validateRepeats.js";
 
 const VALID_STATUSES = [
@@ -85,6 +87,14 @@ export const validateShowPart = (req, res, next) => {
 	next();
 };
 
+function validSlot(slot) {
+	return (
+		isObject(slot) &&
+		(slot.variants == null ||
+			(Array.isArray(slot.variants) && slot.variants.every(isObject)))
+	);
+}
+
 export const validateShowRefresh = (req, res, next) => {
 	const updates = req.validated;
 	const allowedFields = [
@@ -96,6 +106,7 @@ export const validateShowRefresh = (req, res, next) => {
 		"logoUrl",
 		"creator",
 		"seasons",
+		"partEdits",
 		"curSeasonIndex",
 		"curEpisode",
 		"anilistId",
@@ -112,6 +123,37 @@ export const validateShowRefresh = (req, res, next) => {
 			message: "Invalid refresh field provided",
 		});
 	}
+
+	const { seasons, partEdits } = updates;
+	if (
+		seasons?.some(
+			(slot) =>
+				!validSlot(slot) ||
+				(slot.subNodes != null &&
+					(!Array.isArray(slot.subNodes) ||
+						!slot.subNodes.every(validSlot))),
+		)
+	)
+		return res
+			.status(400)
+			.json({ success: false, message: "Invalid show relationships" });
+	if (
+		partEdits !== undefined &&
+		(!seasons?.length ||
+			!isObject(partEdits) ||
+			partsError(partEdits) ||
+			Object.entries(partEdits).some(
+				([key, patch]) =>
+					String(Number(key)) !== key ||
+					!Object.keys(patch).length ||
+					Object.keys(patch).some(
+						(field) => !["score", "note", "hidden"].includes(field),
+					),
+			))
+	)
+		return res
+			.status(400)
+			.json({ success: false, message: "Invalid anime part edits" });
 
 	// a reload never counts as activity
 	req.isRefresh = true;

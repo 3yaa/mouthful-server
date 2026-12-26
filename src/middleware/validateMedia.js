@@ -26,7 +26,7 @@ function markError({ score, note }) {
 	}
 }
 
-function partsError(parts) {
+export function partsError(parts) {
 	if (parts != null) {
 		if (!isObject(parts)) return "Invalid parts";
 		for (const [key, mark] of Object.entries(parts)) {

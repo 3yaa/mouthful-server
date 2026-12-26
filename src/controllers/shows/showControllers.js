@@ -6,6 +6,8 @@ import {
 	loadMarks,
 	pushRowScoreDown,
 } from "./anime/animeNode/nodesStore.js";
+import { ApiError } from "../../middleware/errorHandler.js";
+import { refreshParts } from "./anime/animeNode/refreshParts.js";
 import { positionsOf } from "./anime/utils/utilFunctions.js";
 
 export const convertShowToCamelCase = (show) => ({
@@ -167,7 +169,7 @@ export const patchShow = async (req, res) => {
 	try {
 		const showId = req.params.id;
 		const userId = req.user.id;
-		const { indirectUpdate, ...cleanUpdates } = req.validated;
+		const { indirectUpdate, partEdits, ...cleanUpdates } = req.validated;
 		const updates = { ...cleanUpdates };
 
 		const scoreWritten = updates.score !== undefined;
@@ -186,13 +188,39 @@ export const patchShow = async (req, res) => {
 
 		// the ep clamp needs the cursor, the push-down needs the score it is replacing
 		let before = null;
-		if (scoreWritten || Array.isArray(updates.seasons)) {
+		if (
+			scoreWritten ||
+			updates.seasons !== undefined ||
+			updates.anilistId !== undefined
+		) {
 			const { rows } = await client.query(
 				`SELECT cur_season_index, cur_episode, anilist_id, score_mu, score_phi, seasons
 				 FROM shows WHERE id=$1 AND user_id=$2 FOR UPDATE`,
 				[showId, userId],
 			);
 			before = rows[0] ?? null;
+		}
+
+		if (req.isRefresh && before) {
+			const animeId =
+				updates.anilistId === undefined
+					? before.anilist_id
+					: updates.anilistId;
+			if (before.anilist_id != null && animeId == null)
+				throw new ApiError(
+					409,
+					"Cannot remove the anime watch order during a refresh.",
+				);
+			if (animeId != null && updates.seasons !== undefined) {
+				if (!updates.seasons?.length)
+					throw new ApiError(
+						409,
+						"The anime watch order is missing.",
+					);
+				await refreshParts(client, showId, before, updates, partEdits);
+			} else if (partEdits || animeId !== before.anilist_id) {
+				throw new ApiError(400, "Anime changes require a watch order.");
+			}
 		}
 
 		// re-clamp ep in case a merge or a new entry
