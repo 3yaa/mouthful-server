@@ -1,3 +1,4 @@
+import { validRating, validRepeatDate } from "./validateRepeats.js";
 import { isObject, metadataError } from "./validateMetadata.js";
 import { id } from "./validateQuery.js";
 
@@ -11,10 +12,6 @@ export function validateMediaId(req, res, next, value, name) {
 	if (parsed === null) return invalid(res, `Invalid ${name}`);
 	req.params[name] = parsed;
 	next();
-}
-
-function validRating(value) {
-	return Number.isFinite(value) && Math.abs(value) <= 5000;
 }
 
 function markError({ score, note }) {
@@ -177,11 +174,7 @@ export function validateBattle(req, res, next) {
 			row.score.phi <= 0
 		)
 			return invalid(res, "Invalid battle rating");
-		if (
-			row.repeatAt !== undefined &&
-			(typeof row.repeatAt !== "string" ||
-				!Number.isFinite(Date.parse(row.repeatAt)))
-		)
+		if (row.repeatAt !== undefined && !validRepeatDate(row.repeatAt))
 			return invalid(res, "Invalid repeat date");
 		seen.add(row.id);
 	}

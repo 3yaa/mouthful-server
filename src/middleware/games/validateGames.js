@@ -14,6 +14,7 @@ export const validateGamePatch = (req, res, next) => {
 		"status",
 		"note",
 		"dateCompleted",
+		"repeatAt",
 		"repeatCount",
 		"repeatDates",
 		"repeatScores",

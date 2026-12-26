@@ -1,3 +1,4 @@
+import { repeatConflict } from "./utils/recentActivity.js";
 import { pool } from "../config/db.js";
 import { ApiError } from "../middleware/errorHandler.js";
 import { chainIdsOf } from "./shows/anime/utils/utilFunctions.js";
@@ -52,7 +53,7 @@ function settleRepeat(row, repeatAt, mu) {
 		!count ||
 		new Date(row.repeat_dates.at(-1)).getTime() !== Date.parse(repeatAt)
 	)
-		throw new ApiError(409, "Repeat history changed. Reload the list.");
+		throw repeatConflict();
 	const scores = (row.repeat_scores ?? []).slice(-count);
 	const aligned = [...Array(count - scores.length).fill(null), ...scores];
 	aligned[count - 1] = mu;

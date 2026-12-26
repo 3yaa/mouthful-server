@@ -1,5 +1,9 @@
 import { pool } from "../../config/db.js";
-import { activityStamp } from "../utils/recentActivity.js";
+import {
+	activityStamp,
+	repeatConflict,
+	repeatWrite,
+} from "../utils/recentActivity.js";
 
 const convertBookToCamelCase = (book) => ({
 	id: book.id,
@@ -158,18 +162,20 @@ export const patchBook = async (req, res) => {
 		indirectUpdate || req.isRefresh
 			? ""
 			: activityStamp(cleanUpdates, values);
+	const history = repeatWrite(cleanUpdates, values);
 	values.push(bookId);
 	values.push(userId);
 
 	const query = `
 	UPDATE books
-	SET ${setClause}${stamp} WHERE id=$${values.length - 1} AND user_id=$${
+	SET ${setClause}${stamp}${history.set} WHERE id=$${values.length - 1} AND user_id=$${
 		values.length
-	} RETURNING *
+	}${history.where} RETURNING *
   `;
 	const result = await pool.query(query, values);
 
 	if (result.rows.length === 0) {
+		if (history.where) throw repeatConflict();
 		return res.status(404).json({
 			success: false,
 			message: "Book not found",

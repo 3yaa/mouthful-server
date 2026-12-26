@@ -1,5 +1,9 @@
 import { pool } from "../../config/db.js";
-import { activityStamp } from "../utils/recentActivity.js";
+import {
+	activityStamp,
+	repeatConflict,
+	repeatWrite,
+} from "../utils/recentActivity.js";
 import {
 	PARTS_JOIN,
 	applyRollup,
@@ -268,18 +272,20 @@ export const patchShow = async (req, res) => {
 			indirectUpdate || req.isRefresh
 				? ""
 				: activityStamp(cleanUpdates, values);
+		const history = repeatWrite(cleanUpdates, values);
 		values.push(showId);
 		values.push(userId);
 
 		const query = `
 		UPDATE shows
-		SET ${setClause}${stamp} WHERE id=$${values.length - 1} AND user_id=$${
+		SET ${setClause}${stamp}${history.set} WHERE id=$${values.length - 1} AND user_id=$${
 			values.length
-		} RETURNING id
+		}${history.where} RETURNING id
 		`;
 		const result = await client.query(query, values);
 
 		if (result.rows.length === 0) {
+			if (history.where) throw repeatConflict();
 			await client.query("ROLLBACK");
 			return res.status(404).json({
 				success: false,

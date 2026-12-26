@@ -18,6 +18,7 @@ export const validateShowPatch = (req, res, next) => {
 		"status",
 		"note",
 		"dateCompleted",
+		"repeatAt",
 		"repeatCount",
 		"repeatDates",
 		"repeatScores",

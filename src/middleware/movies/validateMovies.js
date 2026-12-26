@@ -16,6 +16,7 @@ export const validateMoviePatch = (req, res, next) => {
 		"status",
 		"note",
 		"dateCompleted",
+		"repeatAt",
 		"repeatCount",
 		"repeatDates",
 		"repeatScores",
