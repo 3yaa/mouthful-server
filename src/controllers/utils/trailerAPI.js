@@ -235,7 +235,7 @@ async function findAnimeTrailer(anilistId) {
 
 export async function useMovieTrailerAPI(req, res) {
 	try {
-		const { tmdbId } = req.query;
+		const { tmdbId } = req.validated;
 		const url = await remember(`movie:${tmdbId}`, () =>
 			findMovieTrailer(tmdbId),
 		);

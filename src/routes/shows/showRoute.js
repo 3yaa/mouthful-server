@@ -1,3 +1,7 @@
+import {
+	validateMediaBody,
+	validateMediaId,
+} from "../../middleware/validateMedia.js";
 import express from "express";
 import {
 	getRandomShows,
@@ -8,42 +12,34 @@ import {
 	deleteShow,
 } from "../../controllers/shows/showControllers.js";
 import {
-	validateShowId,
-	validateShowData,
 	validateShowPatch,
 	validateShowCreate,
 	validateShowRefresh,
-	validatePartId,
 	validateShowPart,
 } from "../../middleware/shows/validateShows.js";
 import { patchShowNode } from "../../controllers/shows/anime/animeNode/nodesController.js";
 
 const showsRouter = express.Router();
+showsRouter.param("id", validateMediaId);
+showsRouter.param("anilistId", validateMediaId);
 
 showsRouter.get("/random", getRandomShows);
 showsRouter.get("/", getShows);
-showsRouter.get("/:id", validateShowId, getShow);
-showsRouter.post("/", validateShowCreate, validateShowData, createShow);
-showsRouter.patch(
-	"/:id",
-	validateShowId,
-	validateShowData,
-	validateShowPatch,
-	patchShow,
-);
+showsRouter.get("/:id", getShow);
+showsRouter.post("/", validateMediaBody, validateShowCreate, createShow);
+showsRouter.patch("/:id", validateMediaBody, validateShowPatch, patchShow);
 showsRouter.patch(
 	"/:id/refresh",
-	validateShowId,
+	validateMediaBody,
 	validateShowRefresh,
 	patchShow,
 );
 showsRouter.patch(
 	"/:id/parts/:anilistId",
-	validateShowId,
-	validatePartId,
+	validateMediaBody,
 	validateShowPart,
 	patchShowNode,
 );
-showsRouter.delete("/:id", validateShowId, deleteShow);
+showsRouter.delete("/:id", deleteShow);
 
 export { showsRouter };

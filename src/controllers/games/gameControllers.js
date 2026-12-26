@@ -158,7 +158,7 @@ export const patchGame = async (req, res) => {
 	try {
 		const gameId = req.params.id;
 		const userId = req.user.id;
-		const { indirectUpdate, ...cleanUpdates } = req.body;
+		const { indirectUpdate, ...cleanUpdates } = req.validated;
 		const updates = { ...cleanUpdates };
 
 		if (updates.score !== undefined) {
@@ -249,7 +249,7 @@ export const createGame = async (req, res) => {
 			dateCompleted,
 			note,
 			igdbId,
-		} = req.body;
+		} = req.validated;
 
 		const query = `
     INSERT INTO games (

@@ -3,10 +3,7 @@ import {
 	getTmdbId,
 	getTmdbShowEnrichment,
 } from "./tmdbCalls/tmdbAPI.js";
-import {
-	cutIdsFromQuery,
-	storedAnimeState,
-} from "./anime/utils/utilFunctions.js";
+import { storedAnimeState } from "./anime/utils/utilFunctions.js";
 import { runAnime } from "./anime/utils/isAnimeCheck.js";
 import { applyChain, startAnimeChain } from "./anime/animeAPI.js";
 
@@ -58,15 +55,17 @@ async function lookupShow({ title, year, forceAnime }, userId, pinnedId) {
 
 export async function useShowAPI(req, res) {
 	try {
-		const pinnedId = req.query.tmdbId;
-		const data = await lookupShow(req.query, req.user.id, pinnedId).catch(
-			(error) => {
-				// tmdb drops merged duplicates an old id list still points at -- the title finds it
-				if (pinnedId && error.status === 404)
-					return lookupShow(req.query, req.user.id);
-				throw error;
-			},
-		);
+		const pinnedId = req.validated.tmdbId;
+		const data = await lookupShow(
+			req.validated,
+			req.user.id,
+			pinnedId,
+		).catch((error) => {
+			// tmdb drops merged duplicates an old id list still points at -- the title finds it
+			if (pinnedId && error.status === 404)
+				return lookupShow(req.validated, req.user.id);
+			throw error;
+		});
 		res.json({ success: true, data });
 	} catch (error) {
 		sendError(res, error);
@@ -75,22 +74,21 @@ export async function useShowAPI(req, res) {
 
 export async function useShowRefreshAPI(req, res) {
 	try {
-		const tmdbId = Number(req.query.tmdbId);
+		const { tmdbId, cuts: requestedCuts } = req.validated;
 		const storedAnime = await storedAnimeState(req.user.id, tmdbId);
-		const requestedCuts = cutIdsFromQuery(req.query.cuts);
 		const preferredCuts = requestedCuts.length
 			? requestedCuts
 			: (storedAnime?.cuts ?? []);
-		const refresh = req.query.refresh === "1";
+		const refresh = req.validated.refresh === "1";
 		//
 		const chain = () => startAnimeChain(tmdbId, preferredCuts, refresh);
-		const early = runAnime(req.query.forceAnime, Boolean(storedAnime))
+		const early = runAnime(req.validated.forceAnime, Boolean(storedAnime))
 			? chain()
 			: null;
 		const enriched = await getTmdbShowEnrichment(tmdbId, !early);
 		if (
 			runAnime(
-				req.query.forceAnime,
+				req.validated.forceAnime,
 				enriched.wantAnime || Boolean(storedAnime),
 			)
 		) {

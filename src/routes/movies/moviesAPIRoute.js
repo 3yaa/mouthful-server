@@ -6,20 +6,31 @@ import {
 import { useTmdbMovieDiscoverAPI } from "../../controllers/movies/movieDiscoverAPI.js";
 import { useMovieTrailerAPI } from "../../controllers/utils/trailerAPI.js";
 import {
-	validateMovieDiscoverAPI,
-	validateMovieMetaAPI,
-	validateTmdbIdAPI,
-} from "../../middleware/movies/validateMoviesAPI.js";
+	choice,
+	discovery,
+	flag,
+	validateTmdbId,
+	optional,
+	titleSearch,
+	validateQuery,
+} from "../../middleware/validateQuery.js";
 
 const moviesAPIRouter = express.Router();
 
-moviesAPIRouter.get("/tmdb", validateMovieMetaAPI, useMovieTmdbAPI);
-moviesAPIRouter.get("/tmdb-refresh", validateTmdbIdAPI, useMovieTmdbRefreshAPI);
+moviesAPIRouter.get(
+	"/tmdb",
+	validateQuery({ ...titleSearch, movieOnly: flag }),
+	useMovieTmdbAPI,
+);
+moviesAPIRouter.get("/tmdb-refresh", validateTmdbId, useMovieTmdbRefreshAPI);
 moviesAPIRouter.get(
 	"/tmdb-discover",
-	validateMovieDiscoverAPI,
+	validateQuery({
+		...discovery,
+		origin: optional(choice("desi", "rest")),
+	}),
 	useTmdbMovieDiscoverAPI,
 );
-moviesAPIRouter.get("/trailer", validateTmdbIdAPI, useMovieTrailerAPI);
+moviesAPIRouter.get("/trailer", validateTmdbId, useMovieTrailerAPI);
 
 export { moviesAPIRouter };

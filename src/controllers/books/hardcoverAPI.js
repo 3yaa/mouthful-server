@@ -282,8 +282,8 @@ async function allNeighbours(seriesList) {
 export async function useHardcoverAPI(req, res) {
 	try {
 		const userId = req.user.id;
-		const title = req.query.title;
-		const knownKey = req.query.key;
+		const title = req.validated.title;
+		const knownKey = req.validated.key;
 
 		// {id, title, author, first_publish_year, pages, rating} -- skipped when caller knows id
 		const book = knownKey
@@ -331,7 +331,7 @@ export async function useHardcoverAPI(req, res) {
 export async function useHardcoverMultiAPI(req, res) {
 	try {
 		const userId = req.user.id;
-		const title = req.query.title;
+		const title = req.validated.title;
 
 		const results = await searchBooks(title);
 		const candidates = await Promise.all(
@@ -438,7 +438,7 @@ async function assembleBook(book) {
 // reload metadata for a book already in the library, keyed by hardcover id
 export async function useHardcoverRefreshAPI(req, res) {
 	try {
-		const key = req.query.key;
+		const key = req.validated.key;
 
 		const book = await bookById(key);
 		if (!book) {

@@ -1,39 +1,36 @@
+import {
+	validateMediaBody,
+	validateMediaId,
+} from "../../middleware/validateMedia.js";
 import express from "express";
 import {
-  getRandomMovies,
-  getMovies,
-  getMovie,
-  patchMovie,
-  createMovie,
-  deleteMovie,
+	getRandomMovies,
+	getMovies,
+	getMovie,
+	patchMovie,
+	createMovie,
+	deleteMovie,
 } from "../../controllers/movies/movieController.js";
 import {
-  validateMovieId,
-  validateMovieData,
-  validateMoviePatch,
-  validateMovieCreate,
-  validateMovieRefresh,
+	validateMoviePatch,
+	validateMovieCreate,
+	validateMovieRefresh,
 } from "../../middleware/movies/validateMovies.js";
 
 const moviesRouter = express.Router();
+moviesRouter.param("id", validateMediaId);
 
 moviesRouter.get("/random", getRandomMovies);
 moviesRouter.get("/", getMovies);
-moviesRouter.get("/:id", validateMovieId, getMovie);
-moviesRouter.post("/", validateMovieCreate, validateMovieData, createMovie);
+moviesRouter.get("/:id", getMovie);
+moviesRouter.post("/", validateMediaBody, validateMovieCreate, createMovie);
+moviesRouter.patch("/:id", validateMediaBody, validateMoviePatch, patchMovie);
 moviesRouter.patch(
-  "/:id",
-  validateMovieId,
-  validateMovieData,
-  validateMoviePatch,
-  patchMovie
+	"/:id/refresh",
+	validateMediaBody,
+	validateMovieRefresh,
+	patchMovie,
 );
-moviesRouter.patch(
-  "/:id/refresh",
-  validateMovieId,
-  validateMovieRefresh,
-  patchMovie
-);
-moviesRouter.delete("/:id", validateMovieId, deleteMovie);
+moviesRouter.delete("/:id", deleteMovie);
 
 export { moviesRouter };

@@ -1,9 +1,11 @@
 import express from "express";
 import {
-	validateMangaAPI,
-	validateAnilistId,
-	validateAuthorAPI,
-} from "../../middleware/manga/validateMangaAPI.js";
+	catalog,
+	id,
+	optional,
+	text,
+	validateQuery,
+} from "../../middleware/validateQuery.js";
 import {
 	useAnilistMangaAPI,
 	useAnilistMangaMultiAPI,
@@ -13,14 +15,23 @@ import {
 
 const mangaAPIRouter = express.Router();
 
+const validateMangaAPI = validateQuery({
+	title: text(),
+	anilistId: optional(id),
+});
+
 mangaAPIRouter.get("/anilist", validateMangaAPI, useAnilistMangaAPI);
 mangaAPIRouter.get("/anilist-multi", validateMangaAPI, useAnilistMangaMultiAPI);
 mangaAPIRouter.get(
 	"/anilist-refresh",
-	validateAnilistId,
+	validateQuery({ anilistId: id }),
 	useAnilistMangaRefreshAPI,
 );
 
-mangaAPIRouter.get("/anilist-author", validateAuthorAPI, useAnilistAuthorAPI);
+mangaAPIRouter.get(
+	"/anilist-author",
+	validateQuery({ name: text(), ...catalog }),
+	useAnilistAuthorAPI,
+);
 
 export { mangaAPIRouter };

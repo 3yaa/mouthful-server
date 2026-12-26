@@ -1,5 +1,10 @@
 import express from "express";
-import { validateBooksAPI } from "../../middleware/books/validateBooksAPI.js";
+import {
+	id,
+	optional,
+	text,
+	validateQuery,
+} from "../../middleware/validateQuery.js";
 import {
 	useHardcoverAPI,
 	useHardcoverRefreshAPI,
@@ -8,8 +13,14 @@ import {
 
 const booksAPIRouter = express.Router();
 
+const validateBooksAPI = validateQuery({ title: text(2), key: optional(id) });
+
 booksAPIRouter.get("/hardcover", validateBooksAPI, useHardcoverAPI);
 booksAPIRouter.get("/hardcover-multi", validateBooksAPI, useHardcoverMultiAPI);
-booksAPIRouter.get("/hardcover-refresh", useHardcoverRefreshAPI);
+booksAPIRouter.get(
+	"/hardcover-refresh",
+	validateQuery({ key: id }),
+	useHardcoverRefreshAPI,
+);
 
 export { booksAPIRouter };

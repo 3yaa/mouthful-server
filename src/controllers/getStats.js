@@ -4,10 +4,7 @@ import { PARTS_JOIN } from "./shows/anime/animeNode/nodesStore.js";
 export const getStats = async (req, res) => {
 	try {
 		const userId = req.user.id;
-		const recentLimit = Math.min(
-			Math.max(parseInt(req.query.recentLimit) || 3, 0),
-			10,
-		);
+		const { recentLimit } = req.validated;
 
 		const [result, avgResult, recentResult] = await Promise.all([
 			// status stats

@@ -1,3 +1,7 @@
+import {
+	validateBookBody,
+	validateMediaId,
+} from "../../middleware/validateMedia.js";
 import express from "express";
 import {
 	getRandomBooks,
@@ -8,32 +12,25 @@ import {
 	deleteBook,
 } from "../../controllers/books/bookControllers.js";
 import {
-	validateBookId,
-	validateBookData,
 	validateBookPatch,
 	validateBookCreate,
 	validateBookRefresh,
 } from "../../middleware/books/validateBooks.js";
 
 const booksRouter = express.Router();
+booksRouter.param("id", validateMediaId);
 
 booksRouter.get("/random", getRandomBooks);
 booksRouter.get("/", getBooks);
-booksRouter.get("/:id", validateBookId, getBook);
-booksRouter.post("/", validateBookCreate, validateBookData, createBook);
-booksRouter.patch(
-	"/:id",
-	validateBookId,
-	validateBookData,
-	validateBookPatch,
-	patchBook,
-);
+booksRouter.get("/:id", getBook);
+booksRouter.post("/", validateBookBody, validateBookCreate, createBook);
+booksRouter.patch("/:id", validateBookBody, validateBookPatch, patchBook);
 booksRouter.patch(
 	"/:id/refresh",
-	validateBookId,
+	validateBookBody,
 	validateBookRefresh,
 	patchBook,
 );
-booksRouter.delete("/:id", validateBookId, deleteBook);
+booksRouter.delete("/:id", deleteBook);
 
 export { booksRouter };

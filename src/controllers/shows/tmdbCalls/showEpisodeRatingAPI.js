@@ -46,12 +46,7 @@ async function movieRatings(ids, seriesImdbId) {
 
 export async function useOmdbEpisodeRatings(req, res) {
 	try {
-		const { imdbId, tmdbId, showId, movies } = req.query;
-		// the anilist ids of the movies on the chain, when the caller has any
-		const movieIds = String(movies ?? "")
-			.split(",")
-			.map((id) => Number(id))
-			.filter((id) => Number.isSafeInteger(id) && id > 0);
+		const { imdbId, tmdbId, showId, movies: movieIds } = req.validated;
 
 		const resolvedImdbId = await resolveImdbId(
 			imdbId,

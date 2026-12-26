@@ -194,7 +194,7 @@ export const patchShow = async (req, res) => {
 	try {
 		const showId = req.params.id;
 		const userId = req.user.id;
-		const { indirectUpdate, ...cleanUpdates } = req.body;
+		const { indirectUpdate, ...cleanUpdates } = req.validated;
 		const updates = { ...cleanUpdates };
 
 		const scoreWritten = updates.score !== undefined;
@@ -362,7 +362,7 @@ export const createShow = async (req, res) => {
 			anilistId,
 			franchisePoster,
 			parts,
-		} = req.body;
+		} = req.validated;
 
 		// anime -> first slot's AniList id | live-action -> index 0
 		const startingSeason =

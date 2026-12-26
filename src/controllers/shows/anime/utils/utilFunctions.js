@@ -32,12 +32,6 @@ export function compareStartDate(a, b) {
 
 // ----- FROM SHOW.API
 
-export const cutIdsFromQuery = (cuts) =>
-	String(cuts ?? "")
-		.split(",")
-		.map(Number)
-		.filter((id) => Number.isSafeInteger(id) && id > 0);
-
 // take movie out of the slot
 export function activeAnimeCutIds(seasons) {
 	const active = [];

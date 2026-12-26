@@ -5,6 +5,7 @@ import cors from "cors";
 import { corsOptions } from "./src/config/cors.js";
 //
 import { authRouter } from "./src/routes/authRouter.js";
+import { scheduleSessionCleanup } from "./src/controllers/auth/sessionCleanup.js";
 import { authenticateToken } from "./src/middleware/authenticateToken.js";
 import {
 	clientLimit,
@@ -33,9 +34,10 @@ import {
 	useTmdbMovieCastAPI,
 } from "./src/controllers/utils/tmdbActorInfoAPI.js";
 import {
+	validateStats,
 	validateTmdbActorWorksAPI,
-	validateTmdbCastAPI,
-} from "./src/middleware/validateActorInfo.js";
+	validateTmdbId,
+} from "./src/middleware/validateQuery.js";
 import { scheduleNext } from "./src/controllers/imdbRating/imdbScheduler.js";
 
 const app = express();
@@ -51,6 +53,12 @@ app.use(cors(corsOptions));
 
 // built in: body parser middleware
 app.use(express.json());
+app.use((error, req, res, next) => {
+	if (error.type !== "entity.parse.failed") return next(error);
+	return res
+		.status(400)
+		.json({ success: false, message: "Invalid JSON body" });
+});
 // built in: cookies middleware
 app.use(cookieParser());
 // cache imdb score
@@ -64,11 +72,11 @@ app.use(authenticateToken);
 app.use(userLimit);
 
 // stat
-app.get("/stats", getStats);
+app.get("/stats", validateStats, getStats);
 
 // shared across movie/show
-app.get("/show-cast", externalLimit, validateTmdbCastAPI, useTmdbShowCastAPI);
-app.get("/movie-cast", externalLimit, validateTmdbCastAPI, useTmdbMovieCastAPI);
+app.get("/show-cast", externalLimit, validateTmdbId, useTmdbShowCastAPI);
+app.get("/movie-cast", externalLimit, validateTmdbId, useTmdbMovieCastAPI);
 app.get(
 	"/actor-works",
 	externalLimit,
@@ -92,6 +100,7 @@ app.use("/manga", mangaRouter);
 const server = app.listen(PORT, HOST, (error) => {
 	if (error) throw error;
 	console.log(`Server listening on http://${HOST}:${server.address().port}`);
+	void scheduleSessionCleanup();
 	Promise.all([getImdbRatings([]), getShowEpisodes("__warmup__")])
 		.then(() => {
 			console.log("IMDB datasets loaded");

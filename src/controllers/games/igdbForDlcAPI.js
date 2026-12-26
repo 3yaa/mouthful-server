@@ -5,7 +5,7 @@ import { getTimesToBeat } from "./igdbInternal/timeToBeat.js";
 export async function useIgdbForDlcAPI(req, res) {
 	try {
 		const userId = req.user.id;
-		const igdbId = req.query.igdbId;
+		const igdbId = req.validated.igdbId;
 		const query = `
 			where id = ${igdbId};
 			fields 

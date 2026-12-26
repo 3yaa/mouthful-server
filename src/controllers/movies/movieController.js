@@ -224,7 +224,7 @@ export const patchMovie = async (req, res) => {
 	try {
 		const movieId = req.params.id;
 		const userId = req.user.id;
-		const { indirectUpdate, ...cleanUpdates } = req.body;
+		const { indirectUpdate, ...cleanUpdates } = req.validated;
 		const updates = { ...cleanUpdates };
 
 		if (updates.score !== undefined) {
@@ -324,7 +324,7 @@ export const createMovie = async (req, res) => {
 			note,
 			imdbId,
 			tmdbId,
-		} = req.body;
+		} = req.validated;
 
 		const query = `
     INSERT INTO movies (

@@ -58,17 +58,21 @@ const imdbIdOf = (id) =>
 
 export async function useTmdbTvDiscoverAPI(req, res) {
 	try {
-		const { origin, country, page, sort } = req.query;
-		const year = parseInt(req.query.year, 10);
-		const month = parseInt(req.query.month, 10);
-		const months = parseInt(req.query.months, 10) || 1;
+		const {
+			origin,
+			country,
+			page: at,
+			sort,
+			year,
+			month,
+			months,
+		} = req.validated;
 
 		// TO GET TMDBID AND POPULARITY SORT
 		const feeds = await originFeeds(origin, country);
 		const urls = feeds.map((origins) =>
 			buildRangeUrl(year, month, months, origins),
 		);
-		const at = parseInt(page, 10) || 1;
 		const {
 			results: rawShows,
 			totalPages,

@@ -12,7 +12,7 @@ export const patchShowNode = async (req, res) => {
 	const showId = req.params.id;
 	const anilistId = req.params.anilistId;
 	const userId = req.user.id;
-	const { score, note, hidden, indirectUpdate } = req.body;
+	const { score, note, hidden, indirectUpdate } = req.validated;
 
 	const client = await pool.connect();
 	try {

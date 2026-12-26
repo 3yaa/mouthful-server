@@ -14,7 +14,7 @@ const normalizeName = (name) =>
 export async function useIgdbForGameAPI(req, res) {
 	try {
 		const userId = req.user.id;
-		const { title, limit } = req.query;
+		const { title, limit } = req.validated;
 		const query = `
       search "${escapeApicalypse(title)}";
       fields 

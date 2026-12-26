@@ -97,10 +97,7 @@ export function shapeStudioWorks(nodes) {
 
 export async function useAnimeStudioAPI(req, res) {
 	try {
-		const studio = String(req.query.studio ?? "").trim();
-		const asked = parseInt(req.query.page, 10);
-		const page = Number.isInteger(asked) && asked > 0 ? asked : 1;
-		const sort = req.query.sort === "recent" ? "recent" : "popular";
+		const { studio, page, sort } = req.validated;
 
 		const found = await fetchStudioWorks(studio, { page, sort });
 		if (!found) {

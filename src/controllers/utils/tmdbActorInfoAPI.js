@@ -41,7 +41,7 @@ const toMember = (person, billing) => ({
 
 export async function useTmdbShowCastAPI(req, res) {
 	try {
-		const { tmdbId } = req.query;
+		const { tmdbId } = req.validated;
 		const tmdbRes = await httpFetch(
 			`https://api.themoviedb.org/3/tv/${tmdbId}?api_key=${process.env.TMDB_API_KEY}&append_to_response=credits`,
 		);
@@ -66,7 +66,7 @@ export async function useTmdbShowCastAPI(req, res) {
 
 export async function useTmdbMovieCastAPI(req, res) {
 	try {
-		const { tmdbId } = req.query;
+		const { tmdbId } = req.validated;
 
 		const tmdbRes = await httpFetch(
 			`https://api.themoviedb.org/3/movie/${tmdbId}/credits?api_key=${process.env.TMDB_API_KEY}`,
@@ -103,7 +103,7 @@ export async function useTmdbMovieCastAPI(req, res) {
 
 export async function useTmdbActorWorksAPI(req, res) {
 	try {
-		const { actorId, role } = req.query;
+		const { actorId, role } = req.validated;
 		const tmdbRes = await httpFetch(
 			`https://api.themoviedb.org/3/person/${actorId}/combined_credits?api_key=${process.env.TMDB_API_KEY}`,
 		);

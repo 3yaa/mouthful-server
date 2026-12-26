@@ -15,7 +15,10 @@ const convertMangaToCamelCase = (manga) => ({
 	datePublished: manga.date_published,
 	series: manga.series ?? null,
 	status: manga.status,
-	score: manga.score_mu ? { mu: manga.score_mu, phi: manga.score_phi } : null,
+	score:
+		manga.score_mu != null
+			? { mu: manga.score_mu, phi: manga.score_phi }
+			: null,
 	dateCompleted: manga.date_completed,
 	note: manga.note,
 	repeatCount: manga.repeat_count ?? 0,
@@ -157,7 +160,7 @@ export const patchManga = async (req, res) => {
 	try {
 		const mangaId = req.params.id;
 		const userId = req.user.id;
-		const { indirectUpdate, ...cleanUpdates } = req.body;
+		const { indirectUpdate, ...cleanUpdates } = req.validated;
 		const updates = { ...cleanUpdates };
 
 		if (updates.score !== undefined) {
@@ -256,7 +259,7 @@ export const createManga = async (req, res) => {
 			dateCompleted,
 			note,
 			anilistId,
-		} = req.body;
+		} = req.validated;
 
 		const query = `
     INSERT INTO manga (

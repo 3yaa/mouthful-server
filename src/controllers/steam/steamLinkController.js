@@ -45,7 +45,7 @@ export const getSteamLink = async (req, res) => {
 export const linkSteam = async (req, res) => {
 	try {
 		if (!steamEnabled()) return disabled(res);
-		const steamId = await resolveSteamId(req.body.profile);
+		const steamId = await resolveSteamId(req.validated.profile);
 		if (!steamId) {
 			return res.status(404).json({
 				success: false,

@@ -100,7 +100,7 @@ async function resolveSeries(details, tmdbId) {
 export async function useMovieTmdbAPI(req, res) {
 	try {
 		const userId = req.user.id;
-		const { title, year, movieOnly, tmdbId: knownId } = req.query;
+		const { title, year, movieOnly, tmdbId: knownId } = req.validated;
 		const onlyMovie = movieOnly === "1";
 
 		// first call -- skipped when the caller knows id
@@ -214,7 +214,7 @@ export async function useMovieTmdbAPI(req, res) {
 // used for reload
 export async function useMovieTmdbRefreshAPI(req, res) {
 	try {
-		const tmdbId = req.query.tmdbId;
+		const tmdbId = String(req.validated.tmdbId);
 
 		const details = await getMovieDetails(tmdbId);
 		const imdbId = details.external_ids?.imdb_id || null;

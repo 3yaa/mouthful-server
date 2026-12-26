@@ -5,8 +5,8 @@ import { getTimesToBeat } from "./igdbInternal/timeToBeat.js";
 // refetch a single game/dlc by its IGDB id -- no duplicate filtering, so it can
 export async function useIgdbRefreshAPI(req, res) {
 	try {
-		const igdbId = req.query.igdbId;
-		const title = req.query.title;
+		const igdbId = req.validated.igdbId;
+		const title = req.validated.title;
 		const query = `
       fields
         id, name,
