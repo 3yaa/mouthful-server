@@ -1,3 +1,4 @@
+import { staleEdit } from "../middleware/validateMedia.js";
 import { repeatConflict } from "./utils/recentActivity.js";
 import { pool } from "../config/db.js";
 import { ApiError } from "../middleware/errorHandler.js";
@@ -70,14 +71,20 @@ export async function saveBattle(req, res) {
 		await client.query("BEGIN");
 		// list is allowlisted -- lock every owned row in the same order for overlapping battles
 		const { rows } = await client.query(
-			`SELECT id, score_mu, score_phi, repeat_count, repeat_dates, repeat_scores
+			`SELECT id, xmin::text AS version, score_mu, score_phi, repeat_count, repeat_dates, repeat_scores
 			 ${shows ? ", anilist_id, seasons" : ""}
 			 FROM ${list} WHERE user_id=$1 AND id=ANY($2)
 			 ORDER BY id FOR UPDATE`,
 			[userId, ids],
 		);
-		if (rows.length !== ids.length)
-			throw new ApiError(404, "A battle item is no longer available.");
+		if (
+			ratings.some(
+				(item) =>
+					rows.find((row) => row.id === item.id)?.version !==
+					item.version,
+			)
+		)
+			throw staleEdit();
 
 		for (const [index, item] of ratings.entries()) {
 			const row = rows.find((r) => r.id === item.id);
@@ -109,7 +116,7 @@ export async function saveBattle(req, res) {
 		}
 
 		const saved = await client.query(
-			`SELECT s.id, s.score_mu, s.score_phi, s.last_updated, s.repeat_scores
+			`SELECT s.id, s.xmin::text AS version, s.score_mu, s.score_phi, s.last_updated, s.repeat_scores
 			 ${shows ? ", p.parts" : ""}
 			 FROM ${list} s ${shows ? PARTS_JOIN : ""}
 			 WHERE s.user_id=$1 AND s.id=ANY($2)`,
@@ -117,6 +124,7 @@ export async function saveBattle(req, res) {
 		);
 		const data = saved.rows.map((row) => ({
 			id: row.id,
+			version: row.version,
 			score:
 				row.score_mu == null
 					? null

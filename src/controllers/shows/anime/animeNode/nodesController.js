@@ -1,3 +1,4 @@
+import { staleEdit } from "../../../../middleware/validateMedia.js";
 import { pool } from "../../../../config/db.js";
 import { convertShowToCamelCase } from "../../showControllers.js";
 import { chainIdsOf, mainIdsOf } from "../utils/utilFunctions.js";
@@ -19,14 +20,11 @@ export const patchShowNode = async (req, res) => {
 		await client.query("BEGIN");
 		// locks the row so the read-merge-write below cannot race another mark
 		const { rows } = await client.query(
-			`SELECT id, anilist_id, seasons FROM shows WHERE id=$1 AND user_id=$2 FOR UPDATE`,
+			`SELECT id, anilist_id, seasons, xmin::text AS version FROM shows WHERE id=$1 AND user_id=$2 FOR UPDATE`,
 			[showId, userId],
 		);
-		if (!rows.length) {
-			await client.query("ROLLBACK");
-			return fail(res, 404, "Show not found");
-		}
 		const show = rows[0];
+		if (show?.version !== req.mediaVersion) throw staleEdit();
 		// the gate is the whole anime-only rule -- live-action rows simply have no marks
 		if (show.anilist_id == null) {
 			await client.query("ROLLBACK");
@@ -80,16 +78,16 @@ export const patchShowNode = async (req, res) => {
 		marks.set(anilistId, next);
 
 		await applyRollup(client, showId, show.seasons, marks, wasRolled);
-		// like a row score: only a part score appearing or cleared counts -- notes and set asides don't
-		if (!indirectUpdate && (prev.mu == null) !== (next.mu == null)) {
-			await client.query(
-				`UPDATE shows SET last_updated=now() WHERE id=$1`,
-				[showId],
-			);
-		}
+		// note-only edit change the parent version even without a rollup.
+		const stamp =
+			!indirectUpdate && (prev.mu == null) !== (next.mu == null);
+		await client.query(
+			`UPDATE shows SET last_updated=CASE WHEN $2 THEN now() ELSE last_updated END WHERE id=$1`,
+			[showId, stamp],
+		);
 
 		const saved = await client.query(
-			`SELECT s.*, p.parts FROM shows s ${PARTS_JOIN} WHERE s.id=$1`,
+			`SELECT s.*, s.xmin::text AS version, p.parts FROM shows s ${PARTS_JOIN} WHERE s.id=$1`,
 			[showId],
 		);
 		await client.query("COMMIT");

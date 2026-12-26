@@ -1,3 +1,4 @@
+import { staleEdit } from "../../middleware/validateMedia.js";
 import { pool } from "../../config/db.js";
 import {
 	activityStamp,
@@ -7,6 +8,7 @@ import {
 
 const convertGameToCamelCase = (game) => ({
 	id: game.id,
+	version: game.version,
 	dateCreated: game.date_created,
 	title: game.title,
 	studio: game.studio,
@@ -39,7 +41,7 @@ export const getRandomGames = async (req, res) => {
 
 	const result = await pool.query(
 		`
-      SELECT * FROM games
+      SELECT *, xmin::text AS version FROM games
       WHERE user_id=$1 AND status='Playing'
       ORDER BY RANDOM()
       LIMIT 10
@@ -60,7 +62,7 @@ export const getGames = async (req, res) => {
 
 	const result = await pool.query(
 		`
-		SELECT * FROM games
+		SELECT *, xmin::text AS version FROM games
 		WHERE user_id=$1
 		ORDER BY
 			CASE status
@@ -88,7 +90,7 @@ export const getGame = async (req, res) => {
 	const gameId = req.params.id;
 	const userId = req.user.id;
 	const result = await pool.query(
-		`SELECT * FROM games WHERE id=$1 AND user_id=$2`,
+		`SELECT *, xmin::text AS version FROM games WHERE id=$1 AND user_id=$2`,
 		[gameId, userId],
 	);
 
@@ -172,23 +174,20 @@ export const patchGame = async (req, res) => {
 			? ""
 			: activityStamp(cleanUpdates, values);
 	const history = repeatWrite(cleanUpdates, values);
-	values.push(gameId);
+	values.push(req.mediaVersion, gameId);
 	values.push(userId);
 
 	const query = `
 	UPDATE games
 	SET ${setClause}${stamp}${history.set} WHERE id=$${values.length - 1} AND user_id=$${
 		values.length
-	}${history.where} RETURNING *
+	} AND xmin=$${values.length - 2}${history.where} RETURNING *, xmin::text AS version
 	`;
 	const result = await pool.query(query, values);
 
 	if (result.rows.length === 0) {
 		if (history.where) throw repeatConflict();
-		return res.status(404).json({
-			success: false,
-			message: "Game not found",
-		});
+		throw staleEdit();
 	}
 
 	const convertedGame = convertGameToCamelCase(result.rows[0]);
@@ -241,7 +240,7 @@ export const createGame = async (req, res) => {
       user_id
     ) VALUES (
       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
-    ) RETURNING *
+    ) RETURNING *, xmin::text AS version
   `;
 	const values = [
 		title,
@@ -279,16 +278,11 @@ export const deleteGame = async (req, res) => {
 
 	// delete game
 	const result = await pool.query(
-		"DELETE FROM games WHERE id=$1 AND user_id=$2 RETURNING *",
-		[gameId, userId],
+		"DELETE FROM games WHERE id=$1 AND user_id=$2 AND xmin=$3 RETURNING *, xmin::text AS version",
+		[gameId, userId, req.mediaVersion],
 	);
 
-	if (result.rows.length === 0) {
-		return res.status(404).json({
-			success: false,
-			message: "Game not found",
-		});
-	}
+	if (!result.rowCount) throw staleEdit();
 
 	const convertedGame = convertGameToCamelCase(result.rows[0]);
 

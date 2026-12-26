@@ -1,3 +1,4 @@
+import { staleEdit } from "../../middleware/validateMedia.js";
 import { pool } from "../../config/db.js";
 import {
 	activityStamp,
@@ -16,6 +17,7 @@ import { positionsOf } from "./anime/utils/utilFunctions.js";
 
 export const convertShowToCamelCase = (show) => ({
 	id: show.id,
+	version: show.version,
 	dateCreated: show.date_created,
 	title: show.title,
 	genres: show.genres ?? null,
@@ -69,7 +71,7 @@ export const getRandomShows = async (req, res) => {
 
 	const result = await pool.query(
 		`
-      SELECT s.*, p.parts FROM shows s ${PARTS_JOIN}
+      SELECT s.*, s.xmin::text AS version, p.parts FROM shows s ${PARTS_JOIN}
       WHERE s.user_id=$1 AND s.status='Want to Watch'
       ORDER BY RANDOM()
       LIMIT 10
@@ -90,7 +92,7 @@ export const getShows = async (req, res) => {
 
 	const result = await pool.query(
 		`
-		SELECT s.*, p.parts FROM shows s ${PARTS_JOIN}
+		SELECT s.*, s.xmin::text AS version, p.parts FROM shows s ${PARTS_JOIN}
 		WHERE s.user_id=$1
 		ORDER BY
 			CASE s.status
@@ -120,7 +122,7 @@ export const getShow = async (req, res) => {
 	const showId = req.params.id;
 	const userId = req.user.id;
 	const result = await pool.query(
-		`SELECT s.*, p.parts FROM shows s ${PARTS_JOIN} WHERE s.id=$1 AND s.user_id=$2`,
+		`SELECT s.*, s.xmin::text AS version, p.parts FROM shows s ${PARTS_JOIN} WHERE s.id=$1 AND s.user_id=$2`,
 		[showId, userId],
 	);
 
@@ -191,19 +193,14 @@ export const patchShow = async (req, res) => {
 		await client.query("BEGIN");
 
 		// the ep clamp needs the cursor, the push-down needs the score it is replacing
-		let before = null;
-		if (
-			scoreWritten ||
-			updates.seasons !== undefined ||
-			updates.anilistId !== undefined
-		) {
-			const { rows } = await client.query(
-				`SELECT cur_season_index, cur_episode, anilist_id, score_mu, score_phi, seasons
-				 FROM shows WHERE id=$1 AND user_id=$2 FOR UPDATE`,
-				[showId, userId],
-			);
-			before = rows[0] ?? null;
-		}
+		const { rows } = await client.query(
+			`SELECT cur_season_index, cur_episode, anilist_id, score_mu, score_phi, seasons, xmin::text AS version
+			 FROM shows WHERE id=$1 AND user_id=$2 FOR UPDATE`,
+			[showId, userId],
+		);
+		const before = rows[0];
+		// A refresh may update the rollup before the final UPDATE.
+		if (before?.version !== req.mediaVersion) throw staleEdit();
 
 		if (req.isRefresh && before) {
 			const animeId =
@@ -320,7 +317,7 @@ export const patchShow = async (req, res) => {
 		}
 
 		const saved = await client.query(
-			`SELECT s.*, p.parts FROM shows s ${PARTS_JOIN} WHERE s.id=$1`,
+			`SELECT s.*, s.xmin::text AS version, p.parts FROM shows s ${PARTS_JOIN} WHERE s.id=$1`,
 			[showId],
 		);
 		await client.query("COMMIT");
@@ -395,7 +392,7 @@ export const createShow = async (req, res) => {
       user_id
     ) VALUES (
       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21
-    ) RETURNING *
+    ) RETURNING *, xmin::text AS version
   `;
 	const values = [
 		title,
@@ -447,7 +444,7 @@ export const createShow = async (req, res) => {
 	}
 
 	const saved = await pool.query(
-		`SELECT s.*, p.parts FROM shows s ${PARTS_JOIN} WHERE s.id=$1`,
+		`SELECT s.*, s.xmin::text AS version, p.parts FROM shows s ${PARTS_JOIN} WHERE s.id=$1`,
 		[created.id],
 	);
 	const convertedShow = convertShowToCamelCase(saved.rows[0] ?? created);
@@ -465,16 +462,11 @@ export const deleteShow = async (req, res) => {
 
 	// delete show
 	const result = await pool.query(
-		"DELETE FROM shows WHERE id=$1 AND user_id=$2 RETURNING *",
-		[showId, userId],
+		"DELETE FROM shows WHERE id=$1 AND user_id=$2 AND xmin=$3 RETURNING *, xmin::text AS version",
+		[showId, userId, req.mediaVersion],
 	);
 
-	if (result.rows.length === 0) {
-		return res.status(404).json({
-			success: false,
-			message: "Show not found",
-		});
-	}
+	if (!result.rowCount) throw staleEdit();
 
 	const convertedShow = convertShowToCamelCase(result.rows[0]);
 

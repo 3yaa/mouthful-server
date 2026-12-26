@@ -1,3 +1,4 @@
+import { ApiError } from "./errorHandler.js";
 import { validRating, validRepeatDate } from "./validateRepeats.js";
 import { isObject, metadataError } from "./validateMetadata.js";
 import { id } from "./validateQuery.js";
@@ -6,10 +7,30 @@ function invalid(res, message) {
 	return res.status(400).json({ success: false, message });
 }
 
+// last_updated untouched. Treat it as an opaque token, never a timestamp.
+const versionToken = (value) =>
+	typeof value === "string" &&
+	/^[1-9]\d{0,9}$/.test(value) &&
+	Number(value) <= 4294967295;
+
+export function staleEdit() {
+	return new ApiError(
+		412,
+		"This item changed or was removed. Review the latest version before editing again.",
+	);
+}
+
 // router.param passes path parameters as strings
 export function validateMediaId(req, res, next, value, name) {
 	const parsed = id(value);
 	if (parsed === null) return invalid(res, `Invalid ${name}`);
+	if (name === "id" && (req.method === "PATCH" || req.method === "DELETE")) {
+		const match = req.get("If-Match");
+		if (!match) throw new ApiError(428, "Reload the list before editing.");
+		const version = /^"([0-9]+)"$/.exec(match)?.[1];
+		if (!versionToken(version)) return invalid(res, "Invalid item version");
+		req.mediaVersion = version;
+	}
 	req.params[name] = parsed;
 	next();
 }
@@ -176,6 +197,10 @@ export function validateBattle(req, res, next) {
 			return invalid(res, "Invalid battle rating");
 		if (row.repeatAt !== undefined && !validRepeatDate(row.repeatAt))
 			return invalid(res, "Invalid repeat date");
+		if (row.version === undefined)
+			throw new ApiError(428, "Reload the list before rating.");
+		if (!versionToken(row.version))
+			return invalid(res, "Invalid item version");
 		seen.add(row.id);
 	}
 	req.validated = { list, ratings, anilistId };

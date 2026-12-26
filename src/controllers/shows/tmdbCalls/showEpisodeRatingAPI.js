@@ -2,32 +2,28 @@ import { ApiError } from "../../../middleware/errorHandler.js";
 import { getShowEpisodes } from "../../imdbRating/imdbEpRatingCache.js";
 import { getImdbRatings } from "../../imdbRating/imdbRatingCache.js";
 import { getFribbMap } from "../anime/externalCalls/fribbMap.js";
-import { pool } from "../../../config/db.js";
+import { imdbIdFor } from "../../utils/imdbIdMap.js";
 import dotenv from "dotenv";
 import { tmdbFetch } from "./tmdbAPI.js";
 
 dotenv.config();
 
-async function resolveImdbId(imdbId, tmdbId, showId, userId) {
+// looking up episode ratings must not invalidate an open library edit
+async function resolveImdbId(imdbId, tmdbId) {
 	if (imdbId) return imdbId;
-
-	const data = await tmdbFetch(`/tv/${tmdbId}`, {
-		append_to_response: "external_ids",
+	const fetched = await imdbIdFor("tv", tmdbId, async (id) => {
+		const data = await tmdbFetch(`/tv/${id}`, {
+			append_to_response: "external_ids",
+		});
+		return data.external_ids?.imdb_id ?? null;
 	});
-	const fetched = data.external_ids?.imdb_id;
+	if (fetched === undefined)
+		throw new ApiError(502, "Episode ratings are temporarily unavailable.");
 	if (!fetched)
 		throw new ApiError(
 			404,
 			"Episode ratings are unavailable for this show.",
 		);
-	//
-	if (showId) {
-		await pool.query(
-			"UPDATE shows SET imdb_id=$1 WHERE id=$2 AND user_id=$3",
-			[fetched, showId, userId],
-		);
-	}
-
 	return fetched;
 }
 
@@ -50,14 +46,9 @@ async function movieRatings(ids, seriesImdbId) {
 }
 
 export async function useOmdbEpisodeRatings(req, res) {
-	const { imdbId, tmdbId, showId, movies: movieIds } = req.validated;
+	const { imdbId, tmdbId, movies: movieIds } = req.validated;
 
-	const resolvedImdbId = await resolveImdbId(
-		imdbId,
-		tmdbId,
-		showId,
-		req.user.id,
-	);
+	const resolvedImdbId = await resolveImdbId(imdbId, tmdbId);
 
 	const [episodes, ratings, movieScores] = await Promise.all([
 		getShowEpisodes(resolvedImdbId),

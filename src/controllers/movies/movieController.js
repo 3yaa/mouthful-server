@@ -1,3 +1,4 @@
+import { staleEdit } from "../../middleware/validateMedia.js";
 import dotenv from "dotenv";
 import { pool } from "../../config/db.js";
 import {
@@ -46,11 +47,14 @@ async function fillImdbIds(rows, userId) {
 				if (!imdbId || held.has(imdbId)) return;
 				held.add(imdbId);
 				try {
-					await pool.query(
-						"UPDATE movies SET imdb_id=$1 WHERE id=$2 AND user_id=$3 AND imdb_id IS NULL",
-						[imdbId, row.id, userId],
+					const result = await pool.query(
+						"UPDATE movies SET imdb_id=$1 WHERE id=$2 AND user_id=$3 AND imdb_id IS NULL AND xmin=$4 RETURNING xmin::text AS version",
+						[imdbId, row.id, userId, row.version],
 					);
-					row.imdb_id = imdbId;
+					if (result.rowCount) {
+						row.imdb_id = imdbId;
+						row.version = result.rows[0].version;
+					}
 				} catch (error) {
 					// a row added while this load ran took it
 					if (error.code !== "23505")
@@ -62,6 +66,7 @@ async function fillImdbIds(rows, userId) {
 
 const convertMovieToCamelCase = (movie) => ({
 	id: movie.id,
+	version: movie.version,
 	dateCreated: movie.date_created,
 	title: movie.title,
 	originCountry: movie.origin_country ?? null,
@@ -95,7 +100,7 @@ export const getRandomMovies = async (req, res) => {
 
 	const result = await pool.query(
 		`
-      SELECT * FROM movies
+      SELECT *, xmin::text AS version FROM movies
       WHERE user_id=$1 AND status='Want to Watch'
       ORDER BY RANDOM()
       LIMIT 10
@@ -116,7 +121,7 @@ export const getMovies = async (req, res) => {
 
 	const result = await pool.query(
 		`
-		SELECT * FROM movies
+		SELECT *, xmin::text AS version FROM movies
 		WHERE user_id=$1
 		ORDER BY
 			CASE status
@@ -153,7 +158,7 @@ export const getMovie = async (req, res) => {
 	const movieId = req.params.id;
 	const userId = req.user.id;
 	const result = await pool.query(
-		`SELECT * FROM movies WHERE id=$1 AND user_id=$2`,
+		`SELECT *, xmin::text AS version FROM movies WHERE id=$1 AND user_id=$2`,
 		[movieId, userId],
 	);
 
@@ -233,23 +238,20 @@ export const patchMovie = async (req, res) => {
 				? ""
 				: activityStamp(cleanUpdates, values);
 		const history = repeatWrite(cleanUpdates, values);
-		values.push(movieId);
+		values.push(req.mediaVersion, movieId);
 		values.push(userId);
 
 		const query = `
 		UPDATE movies
 		SET ${setClause}${stamp}${history.set} WHERE id=$${values.length - 1} AND user_id=$${
 			values.length
-		}${history.where} RETURNING *
+		} AND xmin=$${values.length - 2}${history.where} RETURNING *, xmin::text AS version
 		`;
 		const result = await pool.query(query, values);
 
 		if (result.rows.length === 0) {
 			if (history.where) throw repeatConflict();
-			return res.status(404).json({
-				success: false,
-				message: "Movie not found",
-			});
+			throw staleEdit();
 		}
 
 		const row = result.rows[0];
@@ -322,7 +324,7 @@ export const createMovie = async (req, res) => {
       user_id
     ) VALUES (
       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18
-    ) RETURNING *
+    ) RETURNING *, xmin::text AS version
   `;
 		const values = [
 			title,
@@ -377,16 +379,11 @@ export const deleteMovie = async (req, res) => {
 
 	// delete movie
 	const result = await pool.query(
-		"DELETE FROM movies WHERE id=$1 AND user_id=$2 RETURNING *",
-		[movieId, userId],
+		"DELETE FROM movies WHERE id=$1 AND user_id=$2 AND xmin=$3 RETURNING *, xmin::text AS version",
+		[movieId, userId, req.mediaVersion],
 	);
 
-	if (result.rows.length === 0) {
-		return res.status(404).json({
-			success: false,
-			message: "Movie not found",
-		});
-	}
+	if (!result.rowCount) throw staleEdit();
 
 	const convertedMovie = convertMovieToCamelCase(result.rows[0]);
 

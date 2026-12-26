@@ -1,3 +1,4 @@
+import { staleEdit } from "../../middleware/validateMedia.js";
 import { pool } from "../../config/db.js";
 import {
 	activityStamp,
@@ -7,6 +8,7 @@ import {
 
 const convertMangaToCamelCase = (manga) => ({
 	id: manga.id,
+	version: manga.version,
 	title: manga.title,
 	originCountry: manga.origin_country ?? null,
 	genres: manga.genres ?? null,
@@ -40,7 +42,7 @@ export const getRandomManga = async (req, res) => {
 
 	const result = await pool.query(
 		`
-      SELECT * FROM manga
+      SELECT *, xmin::text AS version FROM manga
       WHERE user_id=$1 AND status='Want to Read'
       ORDER BY RANDOM()
       LIMIT 10
@@ -60,7 +62,7 @@ export const getMangaList = async (req, res) => {
 	const userId = req.user.id;
 	const result = await pool.query(
 		`
-      SELECT * FROM manga
+      SELECT *, xmin::text AS version FROM manga
       WHERE user_id=$1
       ORDER BY
         CASE status
@@ -90,7 +92,7 @@ export const getManga = async (req, res) => {
 	const mangaId = req.params.id;
 	const userId = req.user.id;
 	const result = await pool.query(
-		`SELECT * FROM manga WHERE id=$1 AND user_id=$2`,
+		`SELECT *, xmin::text AS version FROM manga WHERE id=$1 AND user_id=$2`,
 		[mangaId, userId],
 	);
 
@@ -179,23 +181,20 @@ export const patchManga = async (req, res) => {
 			? ""
 			: activityStamp(cleanUpdates, values);
 	const history = repeatWrite(cleanUpdates, values);
-	values.push(mangaId);
+	values.push(req.mediaVersion, mangaId);
 	values.push(userId);
 
 	const query = `
 	UPDATE manga
 	SET ${setClause}${endClamp}${stamp}${history.set} WHERE id=$${values.length - 1} AND user_id=$${
 		values.length
-	}${history.where} RETURNING *
+	} AND xmin=$${values.length - 2}${history.where} RETURNING *, xmin::text AS version
   `;
 	const result = await pool.query(query, values);
 
 	if (result.rows.length === 0) {
 		if (history.where) throw repeatConflict();
-		return res.status(404).json({
-			success: false,
-			message: "Manga not found",
-		});
+		throw staleEdit();
 	}
 
 	const convertedManga = convertMangaToCamelCase(result.rows[0]);
@@ -250,7 +249,7 @@ export const createManga = async (req, res) => {
       user_id
     ) VALUES (
       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18
-    ) RETURNING *
+    ) RETURNING *, xmin::text AS version
 `;
 	const values = [
 		title,
@@ -288,16 +287,11 @@ export const deleteManga = async (req, res) => {
 	const userId = req.user.id;
 
 	const result = await pool.query(
-		"DELETE FROM manga WHERE id=$1 AND user_id=$2 RETURNING *",
-		[mangaId, userId],
+		"DELETE FROM manga WHERE id=$1 AND user_id=$2 AND xmin=$3 RETURNING *, xmin::text AS version",
+		[mangaId, userId, req.mediaVersion],
 	);
 
-	if (result.rows.length === 0) {
-		return res.status(404).json({
-			success: false,
-			message: "Manga not found",
-		});
-	}
+	if (!result.rowCount) throw staleEdit();
 
 	const convertedManga = convertMangaToCamelCase(result.rows[0]);
 
