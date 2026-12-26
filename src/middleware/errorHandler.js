@@ -10,6 +10,16 @@ export class ApiError extends Error {
 	}
 }
 
+// pg-pool does not attach a PostgreSQL code to its own connection timeouts
+function databaseCode(error) {
+	if (
+		error.message === "Connection terminated due to connection timeout" ||
+		error.message === "timeout exceeded when trying to connect"
+	)
+		return "DB_CONNECT_TIMEOUT";
+	return error.code;
+}
+
 function publicError(error) {
 	if (error instanceof ApiError) return error;
 	if (error instanceof ProviderError) {
@@ -47,7 +57,7 @@ function publicError(error) {
 			"Service temporarily unavailable. Please try again later.",
 		);
 
-	switch (error.code) {
+	switch (databaseCode(error)) {
 		case "23505":
 			return new ApiError(409, "This entry already exists.", {
 				error: "Duplicate found",
@@ -59,6 +69,7 @@ function publicError(error) {
 				400,
 				"Check the supplied values and try again.",
 			);
+		case "DB_CONNECT_TIMEOUT":
 		case "ECONNREFUSED":
 		case "ECONNRESET":
 		case "ETIMEDOUT":
@@ -86,6 +97,7 @@ export function identifyRequest(req, res, next) {
 }
 
 const diagnostics = new Map([
+	["DB_CONNECT_TIMEOUT", "Database connection timed out"],
 	["28P01", "Database authentication failed"],
 	["42501", "Insufficient database privileges"],
 	["42601", "SQL syntax error"],
@@ -109,7 +121,7 @@ function diagnostic(error) {
 		};
 	}
 	// Only accept a schema identifier in known PostgreSQL message formats.
-	const code = error.code;
+	const code = databaseCode(error);
 	if (code === "42703" || code === "42P01") {
 		const match =
 			/^(column|relation) "[a-zA-Z_][a-zA-Z0-9_]{0,62}" does not exist$/.exec(

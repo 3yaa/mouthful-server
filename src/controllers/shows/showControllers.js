@@ -363,9 +363,14 @@ export const createShow = async (req, res) => {
 	} = req.validated;
 
 	// anime -> first slot's AniList id | live-action -> index 0
+	const hidden = Object.entries(parts ?? {})
+		.filter(([, mark]) => mark.hidden)
+		.map(([id]) => Number(id));
 	const startingSeason =
 		curSeasonIndex ??
-		(anilistId != null ? (seasons?.[0]?.anilistId ?? null) : 0);
+		(anilistId != null
+			? (positionsOf(seasons, hidden)[0]?.anilistId ?? null)
+			: 0);
 
 	const query = `
     INSERT INTO shows (
@@ -417,37 +422,37 @@ export const createShow = async (req, res) => {
 		genres ?? null,
 		userId,
 	];
-	const result = await pool.query(query, values);
-	const created = result.rows[0];
-
-	// the add form can refuse a side entry before the row exists -- those marks ride in with it
-	if (anilistId != null && parts && typeof parts === "object") {
-		for (const [key, mark] of Object.entries(parts)) {
-			const anilistId = Number(key);
-			if (!Number.isSafeInteger(anilistId) || anilistId <= 0) continue;
-			// a draft mark saying nothing is not a mark -- unhiding before the row exists leaves one
-			if (mark?.score == null && !mark?.note && !mark?.hidden) continue;
-			await pool.query(
-				`INSERT INTO anime_nodes (show_id, anilist_id, score_mu, score_phi, note, hidden)
-				 VALUES ($1,$2,$3,$4,$5,$6)
-				 ON CONFLICT (show_id, anilist_id) DO NOTHING`,
-				[
-					created.id,
-					anilistId,
-					mark?.score?.mu ?? null,
-					mark?.score?.phi ?? null,
-					mark?.note ?? null,
-					!!mark?.hidden,
-				],
+	// add form can carry notes/rating/hidden parts -- publish parent together with a single row version
+	const client = await pool.connect();
+	let convertedShow;
+	try {
+		await client.query("BEGIN");
+		const {
+			rows: [created],
+		} = await client.query(query, values);
+		if (parts && Object.keys(parts).length) {
+			const order = { seasons };
+			await refreshParts(client, created.id, created, order, parts);
+			if (order.curSeasonIndex !== created.cur_season_index)
+				await client.query(
+					"UPDATE shows SET cur_season_index=$1 WHERE id=$2",
+					[order.curSeasonIndex, created.id],
+				);
+			const saved = await client.query(
+				`SELECT s.*, s.xmin::text AS version, p.parts FROM shows s ${PARTS_JOIN} WHERE s.id=$1`,
+				[created.id],
 			);
+			convertedShow = convertShowToCamelCase(saved.rows[0]);
+		} else {
+			convertedShow = convertShowToCamelCase(created);
 		}
+		await client.query("COMMIT");
+	} catch (error) {
+		await client.query("ROLLBACK");
+		throw error;
+	} finally {
+		client.release();
 	}
-
-	const saved = await pool.query(
-		`SELECT s.*, s.xmin::text AS version, p.parts FROM shows s ${PARTS_JOIN} WHERE s.id=$1`,
-		[created.id],
-	);
-	const convertedShow = convertShowToCamelCase(saved.rows[0] ?? created);
 
 	res.status(201).json({
 		success: true,

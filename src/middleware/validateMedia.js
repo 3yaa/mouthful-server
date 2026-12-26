@@ -35,9 +35,18 @@ export function validateMediaId(req, res, next, value, name) {
 	next();
 }
 
+function validScore(score) {
+	return (
+		isObject(score) &&
+		validRating(score.mu) &&
+		validRating(score.phi) &&
+		score.phi > 0
+	);
+}
+
 function markError({ score, note }) {
-	if (score != null && (!validRating(score.mu) || !validRating(score.phi))) {
-		return "Expected a score with mu and phi between -5000 and 5000, or null";
+	if (score != null && !validScore(score)) {
+		return "Expected a score with mu from -5000 to 5000 and positive phi up to 5000, or null";
 	}
 	if (note != null && (typeof note !== "string" || note.length > 1000)) {
 		return "Expected a note of at most 1000 characters or null";
@@ -188,12 +197,7 @@ export function validateBattle(req, res, next) {
 			seen.has(row.id)
 		)
 			return invalid(res, "Invalid or duplicate battle item");
-		if (
-			!isObject(row.score) ||
-			!validRating(row.score.mu) ||
-			!validRating(row.score.phi) ||
-			row.score.phi <= 0
-		)
+		if (!validScore(row.score))
 			return invalid(res, "Invalid battle rating");
 		if (row.repeatAt !== undefined && !validRepeatDate(row.repeatAt))
 			return invalid(res, "Invalid repeat date");

@@ -96,6 +96,16 @@ function validSlot(slot) {
 	);
 }
 
+function invalidRelationships(seasons) {
+	return seasons?.some(
+		(slot) =>
+			!validSlot(slot) ||
+			(slot.subNodes != null &&
+				(!Array.isArray(slot.subNodes) ||
+					!slot.subNodes.every(validSlot))),
+	);
+}
+
 export const validateShowRefresh = (req, res, next) => {
 	const updates = req.validated;
 	const allowedFields = [
@@ -126,15 +136,7 @@ export const validateShowRefresh = (req, res, next) => {
 	}
 
 	const { seasons, partEdits } = updates;
-	if (
-		seasons?.some(
-			(slot) =>
-				!validSlot(slot) ||
-				(slot.subNodes != null &&
-					(!Array.isArray(slot.subNodes) ||
-						!slot.subNodes.every(validSlot))),
-		)
-	)
+	if (invalidRelationships(seasons))
 		return res
 			.status(400)
 			.json({ success: false, message: "Invalid show relationships" });
@@ -162,7 +164,16 @@ export const validateShowRefresh = (req, res, next) => {
 };
 
 export const validateShowCreate = (req, res, next) => {
-	const { status, tmdbId } = req.validated;
+	const { status, tmdbId, anilistId, seasons, parts } = req.validated;
+	if (
+		invalidRelationships(seasons) ||
+		(parts &&
+			Object.keys(parts).length &&
+			(anilistId == null || !seasons?.length))
+	)
+		return res
+			.status(400)
+			.json({ success: false, message: "Invalid show relationships" });
 	// tmdbId
 	if (!tmdbId) {
 		return res.status(400).json({
