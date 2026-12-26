@@ -1,3 +1,4 @@
+import { ApiError } from "../../../middleware/errorHandler.js";
 import { tmdbMetadata } from "../../utils/mediaMetadata.js";
 import { checkDuplicate } from "../../utils/checkDuplicate.js";
 import { getLogoUrls } from "../../utils/tmdbLogo.js";
@@ -5,13 +6,9 @@ import { getBackdropUrls, getPosterUrls } from "../../utils/tmdbArtwork.js";
 import { isAnime, runAnime } from "../anime/utils/isAnimeCheck.js";
 import { pickAnimeResult } from "../anime/utils/utilFunctions.js";
 import { animeChainRootFor } from "../anime/movieResolve.js";
-import { httpFetch } from "../../utils/httpFetch.js";
+import { fetchJson } from "../../utils/httpFetch.js";
 
 const TMDB_BASE = "https://api.themoviedb.org/3";
-
-//
-const apiError = (status, message, error, extra = {}) =>
-	Object.assign(new Error(message), { status, error, ...extra });
 
 //
 const getReleaseYear = (airDate) => {
@@ -31,15 +28,7 @@ export async function tmdbFetch(path, params = {}) {
 		api_key: process.env.TMDB_API_KEY,
 		...params,
 	});
-	const response = await httpFetch(`${TMDB_BASE}${path}?${query}`);
-	if (!response.ok) {
-		throw apiError(
-			response.status,
-			`TMDB API error: ${response.statusText || response.status}`,
-			`TMDB ${path} failure`,
-		);
-	}
-	return response.json();
+	return fetchJson(`${TMDB_BASE}${path}?${query}`);
 }
 
 // --- 1st call -- title | tmdbId {dup check as well }
@@ -71,16 +60,17 @@ export async function getTmdbId(title, year, userId, forceAnime, knownId) {
 		if (show) searchSaysAnime = true;
 	}
 	if (!show) {
-		throw apiError(404, `No show found for "${title}"`, "No show results");
+		throw new ApiError(404, `No show found for "${title}"`, {
+			error: "No show results",
+		});
 	}
 	const showDetect = { title: show.name ?? null, tmdbId: show.id };
 	// check duplicate
 	if (await checkDuplicate("shows", "tmdb_id", showDetect.tmdbId, userId)) {
-		throw apiError(
+		throw new ApiError(
 			409,
 			`Show "${showDetect.title}" already in your library`,
-			"Duplicate found",
-			showDetect,
+			{ error: "Duplicate found", ...showDetect },
 		);
 	}
 	return { ...showDetect, searchSaysAnime };
@@ -118,7 +108,9 @@ export async function getTmdbShowEnrichment(tmdbId, withRuntimes = false) {
 	});
 	// check if valid
 	if (!show?.id) {
-		throw apiError(404, "Show not found in TMDB Enrich", "No show results");
+		throw new ApiError(404, "Show not found.", {
+			error: "No show results",
+		});
 	}
 
 	// all ranked

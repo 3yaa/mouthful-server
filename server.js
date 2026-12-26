@@ -1,3 +1,7 @@
+import {
+	errorHandler,
+	identifyRequest,
+} from "./src/middleware/errorHandler.js";
 import express from "express";
 import cookieParser from "cookie-parser";
 import cors from "cors";
@@ -46,6 +50,7 @@ const HOST = "127.0.0.1";
 const PORT = process.env.PORT || 3000;
 
 app.use(requireGateway(process.env.MOUTHFUL_GATEWAY_SECRET));
+app.use(identifyRequest);
 app.use(clientLimit);
 
 // cors
@@ -53,19 +58,25 @@ app.use(cors(corsOptions));
 
 // built in: body parser middleware
 app.use(express.json());
-app.use((error, req, res, next) => {
-	if (error.type !== "entity.parse.failed") return next(error);
-	return res
-		.status(400)
-		.json({ success: false, message: "Invalid JSON body" });
-});
 // built in: cookies middleware
 app.use(cookieParser());
 // cache imdb score
 scheduleNext();
 
+// Express restores baseUrl when a router exits
+function mount(path, ...handlers) {
+	app.use(
+		path,
+		(req, res, next) => {
+			res.locals.mountPath = path;
+			next();
+		},
+		...handlers,
+	);
+}
+
 // auth router
-app.use("/auth", authRouter);
+mount("/auth", authRouter);
 
 // auth
 app.use(authenticateToken);
@@ -85,17 +96,22 @@ app.get(
 );
 
 // media external api routers
-app.use("/shows-api", externalLimit, showsAPIRouter);
-app.use("/movies-api", externalLimit, moviesAPIRouter);
-app.use("/books-api", externalLimit, booksAPIRouter);
-app.use("/games-api", externalLimit, gamesAPIRouter);
-app.use("/manga-api", externalLimit, mangaAPIRouter);
+mount("/shows-api", externalLimit, showsAPIRouter);
+mount("/movies-api", externalLimit, moviesAPIRouter);
+mount("/books-api", externalLimit, booksAPIRouter);
+mount("/games-api", externalLimit, gamesAPIRouter);
+mount("/manga-api", externalLimit, mangaAPIRouter);
 // media internal api routers
-app.use("/shows", showsRouter);
-app.use("/movies", moviesRouter);
-app.use("/books", booksRouter);
-app.use("/games", gamesRouter);
-app.use("/manga", mangaRouter);
+mount("/shows", showsRouter);
+mount("/movies", moviesRouter);
+mount("/books", booksRouter);
+mount("/games", gamesRouter);
+mount("/manga", mangaRouter);
+
+app.use((req, res) => {
+	res.status(404).json({ success: false, message: "Route not found" });
+});
+app.use(errorHandler);
 
 const server = app.listen(PORT, HOST, (error) => {
 	if (error) throw error;

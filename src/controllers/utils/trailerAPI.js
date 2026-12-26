@@ -1,5 +1,5 @@
 import dotenv from "dotenv";
-import { httpFetch } from "./httpFetch.js";
+import { httpFetch, fetchJson } from "./httpFetch.js";
 import { anilistRequest } from "../shows/anime/externalCalls/anilistClient.js";
 
 dotenv.config();
@@ -85,13 +85,7 @@ async function tmdbFetch(path, params = {}) {
 		include_video_language: "en,null",
 		...params,
 	});
-	const response = await httpFetch(`${TMDB_BASE}${path}?${query}`);
-	if (!response.ok) {
-		const error = new Error(`TMDB API error: ${response.statusText}`);
-		error.status = response.status;
-		throw error;
-	}
-	return response.json();
+	return fetchJson(`${TMDB_BASE}${path}?${query}`);
 }
 
 const timeOf = (date) => {
@@ -234,40 +228,22 @@ async function findAnimeTrailer(anilistId) {
 // --- handlers
 
 export async function useMovieTrailerAPI(req, res) {
-	try {
-		const { tmdbId } = req.validated;
-		const url = await remember(`movie:${tmdbId}`, () =>
-			findMovieTrailer(tmdbId),
-		);
-		res.status(200).json({ success: true, url });
-	} catch (e) {
-		console.error("Failed to fetch movie trailer: ", e);
-		res.status(500).json({
-			success: false,
-			message: "Failed to fetch movie trailer",
-			error: e.message,
-		});
-	}
+	const { tmdbId } = req.validated;
+	const url = await remember(`movie:${tmdbId}`, () =>
+		findMovieTrailer(tmdbId),
+	);
+	res.status(200).json({ success: true, url });
 }
 
 // an anime node by its anilist id, any other show by season
 export async function useShowTrailerAPI(req, res) {
-	try {
-		const { anilistId, tmdbId, season } = req.validated;
-		const url = anilistId
-			? await remember(`anime:${anilistId}`, () =>
-					findAnimeTrailer(anilistId),
-				)
-			: await remember(`show:${tmdbId}:${season ?? ""}`, () =>
-					findShowTrailer(tmdbId, season),
-				);
-		res.status(200).json({ success: true, url });
-	} catch (e) {
-		console.error("Failed to fetch show trailer: ", e);
-		res.status(500).json({
-			success: false,
-			message: "Failed to fetch show trailer",
-			error: e.message,
-		});
-	}
+	const { anilistId, tmdbId, season } = req.validated;
+	const url = anilistId
+		? await remember(`anime:${anilistId}`, () =>
+				findAnimeTrailer(anilistId),
+			)
+		: await remember(`show:${tmdbId}:${season ?? ""}`, () =>
+				findShowTrailer(tmdbId, season),
+			);
+	res.status(200).json({ success: true, url });
 }

@@ -96,35 +96,26 @@ export function shapeStudioWorks(nodes) {
 }
 
 export async function useAnimeStudioAPI(req, res) {
-	try {
-		const { studio, page, sort } = req.validated;
+	const { studio, page, sort } = req.validated;
 
-		const found = await fetchStudioWorks(studio, { page, sort });
-		if (!found) {
-			return res.status(404).json({
-				success: false,
-				message: `No studio named ${studio}`,
-			});
-		}
-
-		//
-		const works = shapeStudioWorks(found.nodes).filter((work) =>
-			found.pageIds.has(work.anilistId),
-		);
-
-		res.status(200).json({
-			success: true,
-			studio: { id: found.id, name: found.name },
-			works,
-			page,
-			hasMore: found.hasNextPage,
-		});
-	} catch (e) {
-		console.error("Failed to fetch studio works from AniList: ", e);
-		res.status(500).json({
+	const found = await fetchStudioWorks(studio, { page, sort });
+	if (!found) {
+		return res.status(404).json({
 			success: false,
-			message: "Failed to fetch studio works from AniList",
-			error: e.message,
+			message: `No studio named ${studio}`,
 		});
 	}
+
+	//
+	const works = shapeStudioWorks(found.nodes).filter((work) =>
+		found.pageIds.has(work.anilistId),
+	);
+
+	res.status(200).json({
+		success: true,
+		studio: { id: found.id, name: found.name },
+		works,
+		page,
+		hasMore: found.hasNextPage,
+	});
 }

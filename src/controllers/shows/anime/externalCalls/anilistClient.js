@@ -1,4 +1,4 @@
-import { httpFetch } from "../../../utils/httpFetch.js";
+import { fetchJson, ProviderError } from "../../../utils/httpFetch.js";
 
 const ENDPOINT = "https://graphql.anilist.co";
 // AniList response TTL
@@ -9,7 +9,7 @@ const cache = new Map();
 const inflight = new Map();
 
 async function anilistCall(query, variables) {
-	const response = await httpFetch(ENDPOINT, {
+	const json = await fetchJson(ENDPOINT, {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",
@@ -17,19 +17,7 @@ async function anilistCall(query, variables) {
 		},
 		body: JSON.stringify({ query, variables }),
 	});
-	// fail
-	if (!response.ok) {
-		const error = new Error(
-			`AniList HTTP ${response.status}: ${await response.text()}`,
-		);
-		error.status = response.status;
-		throw error;
-	}
-	// format data
-	const json = await response.json();
-	if (json.errors) {
-		throw new Error(`AniList GraphQL: ${JSON.stringify(json.errors)}`);
-	}
+	if (json?.errors?.length || !json?.data) throw new ProviderError();
 	return json.data;
 }
 

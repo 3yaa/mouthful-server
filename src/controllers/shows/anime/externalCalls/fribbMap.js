@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync, statSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
-import { httpFetch } from "../../../utils/httpFetch.js";
+import { httpFetch, ProviderError } from "../../../utils/httpFetch.js";
 
 const SOURCE =
 	"https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-full.json";
@@ -20,7 +20,7 @@ const diskAgeMs = () =>
 
 async function download() {
 	const res = await httpFetch(SOURCE, {}, DOWNLOAD_TIMEOUT_MS);
-	if (!res.ok) throw new Error(`Fribb list HTTP ${res.status}`);
+	if (!res.ok) throw new ProviderError(res.status);
 	const text = await res.text();
 	writeFileSync(DISK_CACHE, text);
 	return text;

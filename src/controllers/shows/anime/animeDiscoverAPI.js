@@ -170,39 +170,30 @@ async function worksFor({ tab, season, year }) {
 }
 
 export async function useAnimeDiscoverAPI(req, res) {
-	try {
-		const { tab, page, sort } = req.validated;
-		const [works, fribb] = await Promise.all([
-			worksFor(req.validated),
-			getFribbMap(),
-		]);
-		const titled = works.filter((anime) => animeTitle(anime));
-		const listed = sort === "rated" ? byScore(titled) : titled;
-		const totalPages = Math.max(1, Math.ceil(listed.length / PER_PAGE));
-		const start = (Math.min(page, totalPages) - 1) * PER_PAGE;
-		const anime = listed
-			.slice(start, start + PER_PAGE)
-			.map((work) => shapeWork(work, fribb, tab === "movies"));
-		// not enough people have scored these yet
-		const dropped =
-			sort === "rated"
-				? titled
-						.filter((work) => work.averageScore == null)
-						.map((work) => shapeWork(work, fribb, tab === "movies"))
-				: null;
+	const { tab, page, sort } = req.validated;
+	const [works, fribb] = await Promise.all([
+		worksFor(req.validated),
+		getFribbMap(),
+	]);
+	const titled = works.filter((anime) => animeTitle(anime));
+	const listed = sort === "rated" ? byScore(titled) : titled;
+	const totalPages = Math.max(1, Math.ceil(listed.length / PER_PAGE));
+	const start = (Math.min(page, totalPages) - 1) * PER_PAGE;
+	const anime = listed
+		.slice(start, start + PER_PAGE)
+		.map((work) => shapeWork(work, fribb, tab === "movies"));
+	// not enough people have scored these yet
+	const dropped =
+		sort === "rated"
+			? titled
+					.filter((work) => work.averageScore == null)
+					.map((work) => shapeWork(work, fribb, tab === "movies"))
+			: null;
 
-		res.status(200).json({
-			success: true,
-			anime,
-			totalPages,
-			...(dropped && { dropped }),
-		});
-	} catch (error) {
-		console.error("AniList season discover failed: ", error);
-		res.status(500).json({
-			success: false,
-			message: "Failed to fetch the season from AniList",
-			error: error.message,
-		});
-	}
+	res.status(200).json({
+		success: true,
+		anime,
+		totalPages,
+		...(dropped && { dropped }),
+	});
 }

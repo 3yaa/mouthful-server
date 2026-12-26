@@ -57,81 +57,70 @@ const imdbIdOf = (id) =>
 	);
 
 export async function useTmdbTvDiscoverAPI(req, res) {
-	try {
-		const {
-			origin,
-			country,
-			page: at,
-			sort,
-			year,
-			month,
-			months,
-		} = req.validated;
+	const {
+		origin,
+		country,
+		page: at,
+		sort,
+		year,
+		month,
+		months,
+	} = req.validated;
 
-		// TO GET TMDBID AND POPULARITY SORT
-		const feeds = await originFeeds(origin, country);
-		const urls = feeds.map((origins) =>
-			buildRangeUrl(year, month, months, origins),
-		);
-		const {
-			results: rawShows,
-			totalPages,
-			dropped,
-			minVotes,
-		} = sort === "rated"
-			? await tmdbRatedSlice(
-					urls,
-					at,
-					PER_PAGE,
-					imdbIdOf,
-					origin === "drama" ? DRAMA_MIN_VOTES : undefined,
-				)
-			: await tmdbMergedSlice(urls, at, PER_PAGE);
-		if (sort !== "rated" && at === 1) warmRatedPool(urls, imdbIdOf);
+	// TO GET TMDBID AND POPULARITY SORT
+	const feeds = await originFeeds(origin, country);
+	const urls = feeds.map((origins) =>
+		buildRangeUrl(year, month, months, origins),
+	);
+	const {
+		results: rawShows,
+		totalPages,
+		dropped,
+		minVotes,
+	} = sort === "rated"
+		? await tmdbRatedSlice(
+				urls,
+				at,
+				PER_PAGE,
+				imdbIdOf,
+				origin === "drama" ? DRAMA_MIN_VOTES : undefined,
+			)
+		: await tmdbMergedSlice(urls, at, PER_PAGE);
+	if (sort !== "rated" && at === 1) warmRatedPool(urls, imdbIdOf);
 
-		// ACTUALLY GET ALL THE DATAFIELDS
-		const details = await Promise.all(
-			rawShows.map((s) => showDetails(s.id)),
-		);
+	// ACTUALLY GET ALL THE DATAFIELDS
+	const details = await Promise.all(rawShows.map((s) => showDetails(s.id)));
 
-		// GETS THE IMDB RATINGS
-		// a rated page already knows each card's id
-		const idOf = (s, i) => details[i]?.imdbId ?? s.imdbId;
-		const imdbIds = rawShows.map(idOf).filter(Boolean);
-		const imdbRes = imdbIds.length ? await getImdbRatings(imdbIds) : {};
+	// GETS THE IMDB RATINGS
+	// a rated page already knows each card's id
+	const idOf = (s, i) => details[i]?.imdbId ?? s.imdbId;
+	const imdbIds = rawShows.map(idOf).filter(Boolean);
+	const imdbRes = imdbIds.length ? await getImdbRatings(imdbIds) : {};
 
-		// ASSEMBLE
-		const assembled = rawShows.map((s, i) => {
-			const d = details[i] ?? {};
-			const imdbId = idOf(s, i) ?? null;
-			return {
-				tmdbId: String(s.id),
-				title: s.name,
-				poster_url: s.poster_path
-					? `https://image.tmdb.org/t/p/w500${s.poster_path}`
-					: null,
-				first_air_date: s.first_air_date,
-				originCountry: s.origin_country ?? [],
-				imdbId: imdbId ?? "",
-				imdbRating: imdbId ? (imdbRes[imdbId]?.rating ?? null) : null,
-				currentEp: d.currentEp ?? null,
-				totalEp: d.episodes ?? null,
-				airDays: d.airDay ?? null,
-			};
-		});
+	// ASSEMBLE
+	const assembled = rawShows.map((s, i) => {
+		const d = details[i] ?? {};
+		const imdbId = idOf(s, i) ?? null;
+		return {
+			tmdbId: String(s.id),
+			title: s.name,
+			poster_url: s.poster_path
+				? `https://image.tmdb.org/t/p/w500${s.poster_path}`
+				: null,
+			first_air_date: s.first_air_date,
+			originCountry: s.origin_country ?? [],
+			imdbId: imdbId ?? "",
+			imdbRating: imdbId ? (imdbRes[imdbId]?.rating ?? null) : null,
+			currentEp: d.currentEp ?? null,
+			totalEp: d.episodes ?? null,
+			airDays: d.airDay ?? null,
+		};
+	});
 
-		res.status(200).json({
-			success: true,
-			shows: assembled,
-			totalPages,
-			...(dropped && { dropped: dropped.map(droppedRow), minVotes }),
-		});
-	} catch (error) {
-		console.error("TMDB-TV discover fetch failed: ", error);
-		res.status(500).json({
-			success: false,
-			message: "Failed to fetch shows from TMDB-TV discover",
-			error: error.message,
-		});
-	}
+	res.status(200).json({
+		success: true,
+		shows: assembled,
+		totalPages,
+		...(dropped && { dropped: dropped.map(droppedRow), minVotes }),
+	});
 }

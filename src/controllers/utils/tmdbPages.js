@@ -1,4 +1,4 @@
-import { fetchJson } from "./httpFetch.js";
+import { fetchJson, ProviderError } from "./httpFetch.js";
 import { ttlMemo } from "./ttlMemo.js";
 import { getImdbRatings } from "../imdbRating/imdbRatingCache.js";
 
@@ -168,8 +168,7 @@ async function rankPool(baseUrls, page, perPage, imdbIdOf, minVotes) {
 		if (imdbId === undefined) failed++;
 		return imdbId;
 	});
-	if (failed > MAX_FAILED)
-		throw new Error(`${failed} imdb id lookups failed`);
+	if (failed > MAX_FAILED) throw new ProviderError();
 	const known = imdbIds.filter(Boolean);
 	const ratings = known.length ? await getImdbRatings(known) : {};
 	const byRating = (a, z) =>

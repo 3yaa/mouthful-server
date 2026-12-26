@@ -87,113 +87,86 @@ const convertMovieToCamelCase = (movie) => ({
 });
 
 export const getRandomMovies = async (req, res) => {
-	try {
-		const userId = req.user.id;
+	const userId = req.user.id;
 
-		const result = await pool.query(
-			`
+	const result = await pool.query(
+		`
       SELECT * FROM movies
       WHERE user_id=$1 AND status='Want to Watch'
       ORDER BY RANDOM()
       LIMIT 10
       `,
-			[userId],
-		);
+		[userId],
+	);
 
-		const convertedMovies = result.rows.map(convertMovieToCamelCase);
+	const convertedMovies = result.rows.map(convertMovieToCamelCase);
 
-		res.json({
-			success: true,
-			data: convertedMovies,
-		});
-	} catch (error) {
-		console.error("Error fetching random movies: ", error);
-		res.status(500).json({
-			success: false,
-			message: "Error fetching random movies",
-			error: error.message,
-		});
-	}
+	res.json({
+		success: true,
+		data: convertedMovies,
+	});
 };
 
 export const getMovies = async (req, res) => {
-	try {
-		const userId = req.user.id;
+	const userId = req.user.id;
 
-		const result = await pool.query(
-			`
-			SELECT * FROM movies 
-			WHERE user_id=$1 
-			ORDER BY
-				CASE status
-					WHEN 'Want to Watch' THEN 1
-					WHEN 'Completed' THEN 2
-					WHEN 'Dropped' THEN 3
-					ELSE 4
-				END,
-				last_updated DESC,
-				id DESC
-		`,
-			[userId],
-		);
+	const result = await pool.query(
+		`
+		SELECT * FROM movies
+		WHERE user_id=$1
+		ORDER BY
+			CASE status
+				WHEN 'Want to Watch' THEN 1
+				WHEN 'Completed' THEN 2
+				WHEN 'Dropped' THEN 3
+				ELSE 4
+			END,
+			last_updated DESC,
+			id DESC
+	`,
+		[userId],
+	);
 
-		// get the imdb score
-		const rows = result.rows;
-		await fillImdbIds(rows, userId);
-		const imdbIds = rows.filter((m) => m.imdb_id).map((m) => m.imdb_id);
-		const ratings = await safeRatings(imdbIds);
+	// get the imdb score
+	const rows = result.rows;
+	await fillImdbIds(rows, userId);
+	const imdbIds = rows.filter((m) => m.imdb_id).map((m) => m.imdb_id);
+	const ratings = await safeRatings(imdbIds);
 
-		const convertedMovie = rows.map((m) => ({
-			...convertMovieToCamelCase(m),
-			imdbRating: ratings[m.imdb_id]?.rating ?? null,
-		}));
+	const convertedMovie = rows.map((m) => ({
+		...convertMovieToCamelCase(m),
+		imdbRating: ratings[m.imdb_id]?.rating ?? null,
+	}));
 
-		res.json({
-			success: true,
-			count: convertedMovie.length,
-			data: convertedMovie,
-		});
-	} catch (error) {
-		console.error("Error fetching movies: ", error);
-		res.status(500).json({
-			success: false,
-			message: "Error fetching movies",
-			error: error.message,
-		});
-	}
+	res.json({
+		success: true,
+		count: convertedMovie.length,
+		data: convertedMovie,
+	});
 };
 
 export const getMovie = async (req, res) => {
-	try {
-		const movieId = req.params.id;
-		const userId = req.user.id;
-		const result = await pool.query(
-			`SELECT * FROM movies WHERE id=$1 AND user_id=$2`,
-			[movieId, userId],
-		);
+	const movieId = req.params.id;
+	const userId = req.user.id;
+	const result = await pool.query(
+		`SELECT * FROM movies WHERE id=$1 AND user_id=$2`,
+		[movieId, userId],
+	);
 
-		// if no movie were found
-		if (result.rows.length === 0) {
-			return res.status(404).json({
-				success: false,
-				message: "Movie not found",
-			});
-		}
-
-		const convertedMovie = convertMovieToCamelCase(result.rows[0]);
-
-		res.status(200).json({
-			success: true,
-			data: convertedMovie,
-		});
-	} catch (error) {
-		console.error("Error fetching movie: ", error);
-		res.status(500).json({
+	// if no movie were found
+	if (result.rows.length === 0) {
+		return res.status(404).json({
 			success: false,
-			message: "Error fetching movie",
-			error: error.message,
+			message: "Movie not found",
 		});
 	}
+
+	const convertedMovie = convertMovieToCamelCase(result.rows[0]);
+
+	res.status(200).json({
+		success: true,
+		data: convertedMovie,
+	});
 };
 
 const COLUMNS = {
@@ -262,7 +235,7 @@ export const patchMovie = async (req, res) => {
 		UPDATE movies
 		SET ${setClause}${stamp} WHERE id=$${values.length - 1} AND user_id=$${
 			values.length
-		} RETURNING * 
+		} RETURNING *
 		`;
 		const result = await pool.query(query, values);
 
@@ -295,12 +268,7 @@ export const patchMovie = async (req, res) => {
 				error: "Duplicate found",
 			});
 		}
-		console.error("Error updating movie: ", error);
-		res.status(500).json({
-			success: false,
-			message: "Error updating movie",
-			error: error.message,
-		});
+		throw error;
 	}
 };
 
@@ -393,47 +361,32 @@ export const createMovie = async (req, res) => {
 				error: "Duplicate found",
 			});
 		}
-		console.error("Error creating movie: ", error);
-		res.status(500).json({
-			success: false,
-			message: "Error creating movie",
-			error: error.message,
-		});
+		throw error;
 	}
 };
 
 export const deleteMovie = async (req, res) => {
-	try {
-		const movieId = req.params.id;
-		const userId = req.user.id;
+	const movieId = req.params.id;
+	const userId = req.user.id;
 
-		// delete movie
-		const result = await pool.query(
-			"DELETE FROM movies WHERE id=$1 AND user_id=$2 RETURNING *",
-			[movieId, userId],
-		);
+	// delete movie
+	const result = await pool.query(
+		"DELETE FROM movies WHERE id=$1 AND user_id=$2 RETURNING *",
+		[movieId, userId],
+	);
 
-		if (result.rows.length === 0) {
-			return res.status(404).json({
-				success: false,
-				message: "Movie not found",
-			});
-		}
-
-		const convertedMovie = convertMovieToCamelCase(result.rows[0]);
-
-		res.status(200).json({
-			success: true,
-			message: "Movie deleted successfully",
-			data: convertedMovie,
-		});
-	} catch (error) {
-		console.error("Error deleting movie: ", error);
-
-		res.status(500).json({
+	if (result.rows.length === 0) {
+		return res.status(404).json({
 			success: false,
-			message: "Error deleting movie",
-			error: error.message,
+			message: "Movie not found",
 		});
 	}
+
+	const convertedMovie = convertMovieToCamelCase(result.rows[0]);
+
+	res.status(200).json({
+		success: true,
+		message: "Movie deleted successfully",
+		data: convertedMovie,
+	});
 };

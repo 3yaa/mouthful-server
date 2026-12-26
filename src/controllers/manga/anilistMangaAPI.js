@@ -188,148 +188,112 @@ function shapeAuthorWorks(edges) {
 
 // collection
 export async function useAnilistMangaAPI(req, res) {
-	try {
-		const userId = req.user.id;
-		const title = req.validated.title;
-		const knownId = req.validated.anilistId;
+	const userId = req.user.id;
+	const title = req.validated.title;
+	const knownId = req.validated.anilistId;
 
-		// skipped when a series jump already knows the id
-		const media = knownId
-			? await mangaById(knownId)
-			: (await searchManga(title, 1))[0];
-		if (!media) {
-			return res.status(404).json({
-				success: false,
-				message: "No manga found in AniList",
-			});
-		}
-		// check for duplicate
-		const isDuplicate = await checkDuplicate(
-			"manga",
-			"anilist_id",
-			media.id,
-			userId,
-		);
-		if (isDuplicate) {
-			return res.status(409).json({
-				success: false,
-				title: titleOf(media),
-				anilistId: media.id,
-				message: `Manga "${titleOf(media)}" already in your library`,
-				error: "Duplicate found",
-			});
-		}
-
-		res.status(200).json({
-			success: true,
-			data: assembleManga(media),
-		});
-	} catch (e) {
-		console.error("AniList manga fetch failed: ", e);
-		res.status(500).json({
+	// skipped when a series jump already knows the id
+	const media = knownId
+		? await mangaById(knownId)
+		: (await searchManga(title, 1))[0];
+	if (!media) {
+		return res.status(404).json({
 			success: false,
-			message: "Failed to fetch manga from AniList",
-			error: e.message,
+			message: "No manga found in AniList",
 		});
 	}
+	// check for duplicate
+	const isDuplicate = await checkDuplicate(
+		"manga",
+		"anilist_id",
+		media.id,
+		userId,
+	);
+	if (isDuplicate) {
+		return res.status(409).json({
+			success: false,
+			title: titleOf(media),
+			anilistId: media.id,
+			message: `Manga "${titleOf(media)}" already in your library`,
+			error: "Duplicate found",
+		});
+	}
+
+	res.status(200).json({
+		success: true,
+		data: assembleManga(media),
+	});
 }
 
 // returns the top candidates
 export async function useAnilistMangaMultiAPI(req, res) {
-	try {
-		const userId = req.user.id;
-		const title = req.validated.title;
+	const userId = req.user.id;
+	const title = req.validated.title;
 
-		const results = await searchManga(title, 6);
-		const candidates = await Promise.all(
-			results.map(async (media) => ({
-				anilist_id: media.id,
-				title: titleOf(media),
-				author_name: creatorsOf(media),
-				first_publish_year: media.startDate?.year ?? null,
-				cover_url: media.coverImage?.extraLarge ?? null,
-				isDuplicate: await checkDuplicate(
-					"manga",
-					"anilist_id",
-					media.id,
-					userId,
-				),
-			})),
-		);
+	const results = await searchManga(title, 6);
+	const candidates = await Promise.all(
+		results.map(async (media) => ({
+			anilist_id: media.id,
+			title: titleOf(media),
+			author_name: creatorsOf(media),
+			first_publish_year: media.startDate?.year ?? null,
+			cover_url: media.coverImage?.extraLarge ?? null,
+			isDuplicate: await checkDuplicate(
+				"manga",
+				"anilist_id",
+				media.id,
+				userId,
+			),
+		})),
+	);
 
-		res.status(200).json({
-			success: true,
-			data: candidates,
-		});
-	} catch (e) {
-		console.error("AniList manga multi fetch failed: ", e);
-		res.status(500).json({
-			success: false,
-			message: "Failed to search AniList",
-			error: e.message,
-		});
-	}
+	res.status(200).json({
+		success: true,
+		data: candidates,
+	});
 }
 
 // a reload wants the live count -- a finished serial is how ??? turns into a number
 export async function useAnilistMangaRefreshAPI(req, res) {
-	try {
-		const media = await mangaById(req.validated.anilistId, true);
-		if (!media) {
-			return res.status(404).json({
-				success: false,
-				message: "No manga found in AniList",
-			});
-		}
-
-		res.status(200).json({
-			success: true,
-			data: assembleManga(media),
-		});
-	} catch (e) {
-		console.error("AniList manga refresh fetch failed: ", e);
-		res.status(500).json({
+	const media = await mangaById(req.validated.anilistId, true);
+	if (!media) {
+		return res.status(404).json({
 			success: false,
-			message: "Failed to fetch manga from AniList",
-			error: e.message,
+			message: "No manga found in AniList",
 		});
 	}
+
+	res.status(200).json({
+		success: true,
+		data: assembleManga(media),
+	});
 }
 
 // one page of an author's manga
 export async function useAnilistAuthorAPI(req, res) {
-	try {
-		const { name, page, sort } = req.validated;
+	const { name, page, sort } = req.validated;
 
-		const data = await anilistRequest(
-			AUTHOR_QUERY,
-			{ search: name, page, sort: AUTHOR_SORTS[sort] },
-			{ cacheKey: "AuthorWorks" },
-		).catch((e) => {
-			if (e.status === 404) return null;
-			throw e;
-		});
-		const staff = data?.Staff;
-		if (!staff) {
-			return res.status(404).json({
-				success: false,
-				message: `No author named ${name}`,
-			});
-		}
-
-		res.status(200).json({
-			success: true,
-			author: { id: staff.id, name: staff.name?.full ?? name },
-			works: shapeAuthorWorks(staff.staffMedia?.edges),
-			page,
-			hasMore: !!staff.staffMedia?.pageInfo?.hasNextPage,
-		});
-	} catch (e) {
-		console.error("AniList author works fetch failed: ", e);
-		res.status(500).json({
+	const data = await anilistRequest(
+		AUTHOR_QUERY,
+		{ search: name, page, sort: AUTHOR_SORTS[sort] },
+		{ cacheKey: "AuthorWorks" },
+	).catch((e) => {
+		if (e.status === 404) return null;
+		throw e;
+	});
+	const staff = data?.Staff;
+	if (!staff) {
+		return res.status(404).json({
 			success: false,
-			message: "Failed to fetch author works from AniList",
-			error: e.message,
+			message: `No author named ${name}`,
 		});
 	}
+
+	res.status(200).json({
+		success: true,
+		author: { id: staff.id, name: staff.name?.full ?? name },
+		works: shapeAuthorWorks(staff.staffMedia?.edges),
+		page,
+		hasMore: !!staff.staffMedia?.pageInfo?.hasNextPage,
+	});
 }

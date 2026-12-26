@@ -59,106 +59,79 @@ export const resolveSlot = (seasons, { curSeasonIndex, anilistId }) => {
 };
 
 export const getRandomShows = async (req, res) => {
-	try {
-		const userId = req.user.id;
+	const userId = req.user.id;
 
-		const result = await pool.query(
-			`
+	const result = await pool.query(
+		`
       SELECT s.*, p.parts FROM shows s ${PARTS_JOIN}
       WHERE s.user_id=$1 AND s.status='Want to Watch'
       ORDER BY RANDOM()
       LIMIT 10
       `,
-			[userId],
-		);
+		[userId],
+	);
 
-		const convertedShows = result.rows.map(convertShowToCamelCase);
+	const convertedShows = result.rows.map(convertShowToCamelCase);
 
-		res.json({
-			success: true,
-			data: convertedShows,
-		});
-	} catch (error) {
-		console.error("Error fetching random shows: ", error);
-		res.status(500).json({
-			success: false,
-			message: "Error fetching random shows",
-			error: error.message,
-		});
-	}
+	res.json({
+		success: true,
+		data: convertedShows,
+	});
 };
 
 export const getShows = async (req, res) => {
-	try {
-		const userId = req.user.id;
+	const userId = req.user.id;
 
-		const result = await pool.query(
-			`
-			SELECT s.*, p.parts FROM shows s ${PARTS_JOIN}
-			WHERE s.user_id=$1 
-			ORDER BY 
-				CASE s.status
-					WHEN 'Watching' THEN 1
-					WHEN 'Want to Watch' THEN 2
-					WHEN 'Completed' THEN 3
-					WHEN 'On Hold' THEN 4
-					WHEN 'Dropped' THEN 5
-					ELSE 6
-				END,
-				s.last_updated DESC,
-				s.id DESC
-		`,
-			[userId],
-		);
+	const result = await pool.query(
+		`
+		SELECT s.*, p.parts FROM shows s ${PARTS_JOIN}
+		WHERE s.user_id=$1
+		ORDER BY
+			CASE s.status
+				WHEN 'Watching' THEN 1
+				WHEN 'Want to Watch' THEN 2
+				WHEN 'Completed' THEN 3
+				WHEN 'On Hold' THEN 4
+				WHEN 'Dropped' THEN 5
+				ELSE 6
+			END,
+			s.last_updated DESC,
+			s.id DESC
+	`,
+		[userId],
+	);
 
-		const convertedShows = result.rows.map(convertShowToCamelCase);
+	const convertedShows = result.rows.map(convertShowToCamelCase);
 
-		res.json({
-			success: true,
-			count: convertedShows.length,
-			data: convertedShows,
-		});
-	} catch (error) {
-		console.error("Error fetching shows: ", error);
-		res.status(500).json({
-			success: false,
-			message: "Error fetching shows",
-			error: error.message,
-		});
-	}
+	res.json({
+		success: true,
+		count: convertedShows.length,
+		data: convertedShows,
+	});
 };
 
 export const getShow = async (req, res) => {
-	try {
-		const showId = req.params.id;
-		const userId = req.user.id;
-		const result = await pool.query(
-			`SELECT s.*, p.parts FROM shows s ${PARTS_JOIN} WHERE s.id=$1 AND s.user_id=$2`,
-			[showId, userId],
-		);
+	const showId = req.params.id;
+	const userId = req.user.id;
+	const result = await pool.query(
+		`SELECT s.*, p.parts FROM shows s ${PARTS_JOIN} WHERE s.id=$1 AND s.user_id=$2`,
+		[showId, userId],
+	);
 
-		// if no show were found
-		if (result.rows.length === 0) {
-			return res.status(404).json({
-				success: false,
-				message: "Show not found",
-			});
-		}
-
-		const convertedShow = convertShowToCamelCase(result.rows[0]);
-
-		res.status(200).json({
-			success: true,
-			data: convertedShow,
-		});
-	} catch (error) {
-		console.error("Error fetching show: ", error);
-		res.status(500).json({
+	// if no show were found
+	if (result.rows.length === 0) {
+		return res.status(404).json({
 			success: false,
-			message: "Error fetching show",
-			error: error.message,
+			message: "Show not found",
 		});
 	}
+
+	const convertedShow = convertShowToCamelCase(result.rows[0]);
+
+	res.status(200).json({
+		success: true,
+		data: convertedShow,
+	});
 };
 
 // api -> db
@@ -327,49 +300,43 @@ export const patchShow = async (req, res) => {
 		});
 	} catch (error) {
 		await client.query("ROLLBACK").catch(() => {});
-		console.error("Error updating show: ", error);
-		res.status(500).json({
-			success: false,
-			message: "Error updating show",
-			error: error.message,
-		});
+		throw error;
 	} finally {
 		client.release();
 	}
 };
 
 export const createShow = async (req, res) => {
-	try {
-		const userId = req.user.id;
-		const {
-			title,
-			genres,
-			originCountry,
-			creator,
-			posterUrl,
-			backdropUrl,
-			logoUrl,
-			dateReleased,
-			seasons,
-			curSeasonIndex,
-			curEpisode,
-			status,
-			score: scoreObj,
-			dateCompleted,
-			note,
-			tmdbId,
-			imdbId,
-			anilistId,
-			franchisePoster,
-			parts,
-		} = req.validated;
+	const userId = req.user.id;
+	const {
+		title,
+		genres,
+		originCountry,
+		creator,
+		posterUrl,
+		backdropUrl,
+		logoUrl,
+		dateReleased,
+		seasons,
+		curSeasonIndex,
+		curEpisode,
+		status,
+		score: scoreObj,
+		dateCompleted,
+		note,
+		tmdbId,
+		imdbId,
+		anilistId,
+		franchisePoster,
+		parts,
+	} = req.validated;
 
-		// anime -> first slot's AniList id | live-action -> index 0
-		const startingSeason =
-			curSeasonIndex ??
-			(anilistId != null ? (seasons?.[0]?.anilistId ?? null) : 0);
+	// anime -> first slot's AniList id | live-action -> index 0
+	const startingSeason =
+		curSeasonIndex ??
+		(anilistId != null ? (seasons?.[0]?.anilistId ?? null) : 0);
 
-		const query = `
+	const query = `
     INSERT INTO shows (
       title,
       creator,
@@ -396,110 +363,90 @@ export const createShow = async (req, res) => {
       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21
     ) RETURNING *
   `;
-		const values = [
-			title,
-			creator,
-			posterUrl,
-			backdropUrl,
-			logoUrl ?? null,
-			dateReleased,
-			seasons ? JSON.stringify(seasons) : null,
-			startingSeason,
-			curEpisode ?? 0,
-			status ?? "Want to Watch",
-			scoreObj?.mu ?? null,
-			scoreObj?.phi ?? null,
-			dateCompleted,
-			note,
-			tmdbId,
-			imdbId ?? null,
-			anilistId ?? null,
-			typeof franchisePoster === "boolean" ? franchisePoster : null,
-			originCountry ?? null,
-			genres ?? null,
-			userId,
-		];
-		const result = await pool.query(query, values);
-		const created = result.rows[0];
+	const values = [
+		title,
+		creator,
+		posterUrl,
+		backdropUrl,
+		logoUrl ?? null,
+		dateReleased,
+		seasons ? JSON.stringify(seasons) : null,
+		startingSeason,
+		curEpisode ?? 0,
+		status ?? "Want to Watch",
+		scoreObj?.mu ?? null,
+		scoreObj?.phi ?? null,
+		dateCompleted,
+		note,
+		tmdbId,
+		imdbId ?? null,
+		anilistId ?? null,
+		typeof franchisePoster === "boolean" ? franchisePoster : null,
+		originCountry ?? null,
+		genres ?? null,
+		userId,
+	];
+	const result = await pool.query(query, values);
+	const created = result.rows[0];
 
-		// the add form can refuse a side entry before the row exists -- those marks ride in with it
-		if (anilistId != null && parts && typeof parts === "object") {
-			for (const [key, mark] of Object.entries(parts)) {
-				const anilistId = Number(key);
-				if (!Number.isSafeInteger(anilistId) || anilistId <= 0)
-					continue;
-				// a draft mark saying nothing is not a mark -- unhiding before the row exists leaves one
-				if (mark?.score == null && !mark?.note && !mark?.hidden)
-					continue;
-				await pool.query(
-					`INSERT INTO anime_nodes (show_id, anilist_id, score_mu, score_phi, note, hidden)
-					 VALUES ($1,$2,$3,$4,$5,$6)
-					 ON CONFLICT (show_id, anilist_id) DO NOTHING`,
-					[
-						created.id,
-						anilistId,
-						mark?.score?.mu ?? null,
-						mark?.score?.phi ?? null,
-						mark?.note ?? null,
-						!!mark?.hidden,
-					],
-				);
-			}
+	// the add form can refuse a side entry before the row exists -- those marks ride in with it
+	if (anilistId != null && parts && typeof parts === "object") {
+		for (const [key, mark] of Object.entries(parts)) {
+			const anilistId = Number(key);
+			if (!Number.isSafeInteger(anilistId) || anilistId <= 0) continue;
+			// a draft mark saying nothing is not a mark -- unhiding before the row exists leaves one
+			if (mark?.score == null && !mark?.note && !mark?.hidden) continue;
+			await pool.query(
+				`INSERT INTO anime_nodes (show_id, anilist_id, score_mu, score_phi, note, hidden)
+				 VALUES ($1,$2,$3,$4,$5,$6)
+				 ON CONFLICT (show_id, anilist_id) DO NOTHING`,
+				[
+					created.id,
+					anilistId,
+					mark?.score?.mu ?? null,
+					mark?.score?.phi ?? null,
+					mark?.note ?? null,
+					!!mark?.hidden,
+				],
+			);
 		}
-
-		const saved = await pool.query(
-			`SELECT s.*, p.parts FROM shows s ${PARTS_JOIN} WHERE s.id=$1`,
-			[created.id],
-		);
-		const convertedShow = convertShowToCamelCase(saved.rows[0] ?? created);
-
-		res.status(201).json({
-			success: true,
-			message: "Show Created Successfully",
-			data: convertedShow,
-		});
-	} catch (error) {
-		console.error("Error creating show: ", error);
-		res.status(500).json({
-			success: false,
-			message: "Error creating show",
-			error: error.message,
-		});
 	}
+
+	const saved = await pool.query(
+		`SELECT s.*, p.parts FROM shows s ${PARTS_JOIN} WHERE s.id=$1`,
+		[created.id],
+	);
+	const convertedShow = convertShowToCamelCase(saved.rows[0] ?? created);
+
+	res.status(201).json({
+		success: true,
+		message: "Show Created Successfully",
+		data: convertedShow,
+	});
 };
 
 export const deleteShow = async (req, res) => {
-	try {
-		const showId = req.params.id;
-		const userId = req.user.id;
+	const showId = req.params.id;
+	const userId = req.user.id;
 
-		// delete show
-		const result = await pool.query(
-			"DELETE FROM shows WHERE id=$1 AND user_id=$2 RETURNING *",
-			[showId, userId],
-		);
+	// delete show
+	const result = await pool.query(
+		"DELETE FROM shows WHERE id=$1 AND user_id=$2 RETURNING *",
+		[showId, userId],
+	);
 
-		if (result.rows.length === 0) {
-			return res.status(404).json({
-				success: false,
-				message: "Show not found",
-			});
-		}
-
-		const convertedShow = convertShowToCamelCase(result.rows[0]);
-
-		res.status(200).json({
-			success: true,
-			message: "Show deleted successfully",
-			data: convertedShow,
-		});
-	} catch (error) {
-		console.error("Error deleting show: ", error);
-
-		res.status(500).json({
+	if (result.rows.length === 0) {
+		return res.status(404).json({
 			success: false,
-			message: "Error deleting show",
-			error: error.message,
+			message: "Show not found",
 		});
 	}
+
+	const convertedShow = convertShowToCamelCase(result.rows[0]);
+
+	res.status(200).json({
+		success: true,
+		message: "Show deleted successfully",
+		data: convertedShow,
+	});
 };

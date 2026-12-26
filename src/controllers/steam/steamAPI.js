@@ -1,6 +1,6 @@
 import dotenv from "dotenv";
 import { pool } from "../../config/db.js";
-import { httpFetch } from "../utils/httpFetch.js";
+import { fetchJson, readProviderJson } from "../utils/httpFetch.js";
 import { makeIgdbRequestWithRety } from "../games/igdbInternal/igdbAPI.js";
 
 dotenv.config();
@@ -21,17 +21,7 @@ async function steamFetch(path, params) {
 		format: "json",
 		...params,
 	});
-	const response = await httpFetch(
-		`${STEAM_BASE}${path}?${query}`,
-		{},
-		STEAM_TIMEOUT,
-	);
-	if (!response.ok) {
-		throw Object.assign(new Error(`Steam API error: ${response.status}`), {
-			status: response.status,
-		});
-	}
-	return response.json();
+	return fetchJson(`${STEAM_BASE}${path}?${query}`, {}, STEAM_TIMEOUT);
 }
 
 // a 17 digit id
@@ -100,8 +90,7 @@ async function steamAppIdsFor(igdbIds) {
 			`fields game, uid; where game = (${batch.join(",")}) & external_game_source = ${STEAM_SOURCE}; limit 500;`,
 			"external_games",
 		);
-		if (!response.ok) throw new Error(`IGDB API error: ${response.status}`);
-		const rows = await response.json();
+		const rows = await readProviderJson(response);
 		for (const id of batch) appIdCache.set(id, []);
 		for (const row of rows ?? []) {
 			const appId = Number(row.uid);

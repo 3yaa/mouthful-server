@@ -24,25 +24,15 @@ export async function makeIgdbRequestWithRety(
 	endpoint = "games",
 	signal,
 ) {
-	try {
-		// first attempt
-		const accessToken = await getAccessToken();
-		let response = await makeIgdbRequest(
-			query,
-			accessToken,
-			endpoint,
-			signal,
-		);
-		// second attempt
-		if (response.status === 401) {
-			resetToken();
-			const newToken = await getAccessToken();
-			response = await makeIgdbRequest(query, newToken, endpoint, signal);
-		}
-		//
-		return response;
-	} catch (error) {
-		if (!signal?.aborted) console.error("IGDB API request failed:", error);
-		throw error;
+	// first attempt
+	const accessToken = await getAccessToken();
+	let response = await makeIgdbRequest(query, accessToken, endpoint, signal);
+	// second attempt
+	if (response.status === 401) {
+		resetToken();
+		const newToken = await getAccessToken();
+		response = await makeIgdbRequest(query, newToken, endpoint, signal);
 	}
+	//
+	return response;
 }

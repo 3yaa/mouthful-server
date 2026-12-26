@@ -56,57 +56,46 @@ const imdbIdOf = (id) =>
 	);
 
 export async function useTmdbMovieDiscoverAPI(req, res) {
-	try {
-		const { year, month, months, page, origin, sort } = req.validated;
-		const url = await buildRangeUrl(year, month, months, origin);
-		const {
-			results: rawMovies,
-			totalPages,
-			dropped,
-			minVotes,
-		} = sort === "rated"
-			? await tmdbRatedSlice([url], page, PER_PAGE, imdbIdOf)
-			: await tmdbPageSlice(url, page, PER_PAGE);
-		if (sort !== "rated" && page === 1) warmRatedPool([url], imdbIdOf);
+	const { year, month, months, page, origin, sort } = req.validated;
+	const url = await buildRangeUrl(year, month, months, origin);
+	const {
+		results: rawMovies,
+		totalPages,
+		dropped,
+		minVotes,
+	} = sort === "rated"
+		? await tmdbRatedSlice([url], page, PER_PAGE, imdbIdOf)
+		: await tmdbPageSlice(url, page, PER_PAGE);
+	if (sort !== "rated" && page === 1) warmRatedPool([url], imdbIdOf);
 
-		const details = await Promise.all(
-			rawMovies.map((m) => movieDetails(m.id)),
-		);
-		// a rated page already knows each card's id
-		const idOf = (m, i) => details[i]?.imdbId ?? m.imdbId;
-		const imdbIds = rawMovies.map(idOf).filter(Boolean);
-		const ratings = imdbIds.length ? await getImdbRatings(imdbIds) : {};
+	const details = await Promise.all(rawMovies.map((m) => movieDetails(m.id)));
+	// a rated page already knows each card's id
+	const idOf = (m, i) => details[i]?.imdbId ?? m.imdbId;
+	const imdbIds = rawMovies.map(idOf).filter(Boolean);
+	const ratings = imdbIds.length ? await getImdbRatings(imdbIds) : {};
 
-		const movies = rawMovies.map((m, i) => {
-			const d = details[i];
-			const imdbId = idOf(m, i) ?? null;
-			return {
-				tmdbId: String(m.id),
-				imdbId: d || m.imdbId ? imdbId : undefined,
-				title: m.title,
-				poster_url: m.poster_path
-					? `https://image.tmdb.org/t/p/w500${m.poster_path}`
-					: null,
-				release_date: m.release_date || null,
-				originCountry: d?.originCountry ?? [],
-				runtime: d?.runtime ?? null,
-				genres: d?.genres ?? [],
-				imdbRating: imdbId ? (ratings[imdbId]?.rating ?? null) : null,
-			};
-		});
+	const movies = rawMovies.map((m, i) => {
+		const d = details[i];
+		const imdbId = idOf(m, i) ?? null;
+		return {
+			tmdbId: String(m.id),
+			imdbId: d || m.imdbId ? imdbId : undefined,
+			title: m.title,
+			poster_url: m.poster_path
+				? `https://image.tmdb.org/t/p/w500${m.poster_path}`
+				: null,
+			release_date: m.release_date || null,
+			originCountry: d?.originCountry ?? [],
+			runtime: d?.runtime ?? null,
+			genres: d?.genres ?? [],
+			imdbRating: imdbId ? (ratings[imdbId]?.rating ?? null) : null,
+		};
+	});
 
-		res.status(200).json({
-			success: true,
-			movies,
-			totalPages,
-			...(dropped && { dropped: dropped.map(droppedRow), minVotes }),
-		});
-	} catch (error) {
-		console.error("TMDB movie discover fetch failed: ", error);
-		res.status(500).json({
-			success: false,
-			message: "Failed to fetch movies from TMDB discover",
-			error: error.message,
-		});
-	}
+	res.status(200).json({
+		success: true,
+		movies,
+		totalPages,
+		...(dropped && { dropped: dropped.map(droppedRow), minVotes }),
+	});
 }

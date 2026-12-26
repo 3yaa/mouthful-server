@@ -1,3 +1,4 @@
+import { ApiError } from "../../../middleware/errorHandler.js";
 import { getShowEpisodes } from "../../imdbRating/imdbEpRatingCache.js";
 import { getImdbRatings } from "../../imdbRating/imdbRatingCache.js";
 import { getFribbMap } from "../anime/externalCalls/fribbMap.js";
@@ -14,7 +15,11 @@ async function resolveImdbId(imdbId, tmdbId, showId, userId) {
 		append_to_response: "external_ids",
 	});
 	const fetched = data.external_ids?.imdb_id;
-	if (!fetched) throw new Error("No IMDB ID found for this show");
+	if (!fetched)
+		throw new ApiError(
+			404,
+			"Episode ratings are unavailable for this show.",
+		);
 	//
 	if (showId) {
 		await pool.query(
@@ -45,56 +50,47 @@ async function movieRatings(ids, seriesImdbId) {
 }
 
 export async function useOmdbEpisodeRatings(req, res) {
-	try {
-		const { imdbId, tmdbId, showId, movies: movieIds } = req.validated;
+	const { imdbId, tmdbId, showId, movies: movieIds } = req.validated;
 
-		const resolvedImdbId = await resolveImdbId(
-			imdbId,
-			tmdbId,
-			showId,
-			req.user.id,
-		);
+	const resolvedImdbId = await resolveImdbId(
+		imdbId,
+		tmdbId,
+		showId,
+		req.user.id,
+	);
 
-		const [episodes, ratings, movieScores] = await Promise.all([
-			getShowEpisodes(resolvedImdbId),
-			getImdbRatings([resolvedImdbId]),
-			movieRatings(movieIds, resolvedImdbId),
-		]);
+	const [episodes, ratings, movieScores] = await Promise.all([
+		getShowEpisodes(resolvedImdbId),
+		getImdbRatings([resolvedImdbId]),
+		movieRatings(movieIds, resolvedImdbId),
+	]);
 
-		if (episodes.length === 0) {
-			return res.status(404).json({
-				success: false,
-				message: "No episodes found for this show in IMDB dataset",
-			});
-		}
-
-		const episodeTconsts = episodes.map((ep) => ep.tconst);
-		const episodeRatings = await getImdbRatings(episodeTconsts);
-
-		const data = episodes.map((ep) => ({
-			season: ep.season,
-			episode: ep.episode,
-			score: episodeRatings[ep.tconst]?.rating ?? null,
-		}));
-
-		const seriesEntry = ratings[resolvedImdbId];
-
-		res.status(200).json({
-			success: true,
-			series: {
-				rating: seriesEntry?.rating ?? null,
-				votes: seriesEntry?.votes ?? null,
-			},
-			// keyed by anilist id -- the chain has no other name for a movie
-			movies: movieScores,
-			data,
-		});
-	} catch (error) {
-		console.error("Episode ratings fetch failed:", error);
-		res.status(500).json({
+	if (episodes.length === 0) {
+		return res.status(404).json({
 			success: false,
-			message: "Failed to fetch episode ratings",
-			error: error.message,
+			message: "No episodes found for this show in IMDB dataset",
 		});
 	}
+
+	const episodeTconsts = episodes.map((ep) => ep.tconst);
+	const episodeRatings = await getImdbRatings(episodeTconsts);
+
+	const data = episodes.map((ep) => ({
+		season: ep.season,
+		episode: ep.episode,
+		score: episodeRatings[ep.tconst]?.rating ?? null,
+	}));
+
+	const seriesEntry = ratings[resolvedImdbId];
+
+	res.status(200).json({
+		success: true,
+		series: {
+			rating: seriesEntry?.rating ?? null,
+			votes: seriesEntry?.votes ?? null,
+		},
+		// keyed by anilist id -- the chain has no other name for a movie
+		movies: movieScores,
+		data,
+	});
 }

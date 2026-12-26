@@ -4,7 +4,7 @@ import { checkDuplicate } from "../utils/checkDuplicate.js";
 import { getLogoUrls } from "../utils/tmdbLogo.js";
 import { getBackdropUrls, getPosterUrls } from "../utils/tmdbArtwork.js";
 import { getImdbRatings } from "../imdbRating/imdbRatingCache.js";
-import { httpFetch } from "../utils/httpFetch.js";
+import { fetchJson } from "../utils/httpFetch.js";
 import { isAnime } from "../shows/anime/utils/isAnimeCheck.js";
 import { resolveAnimeMovie } from "../shows/anime/movieResolve.js";
 
@@ -17,13 +17,7 @@ async function tmdbFetch(path, params = {}) {
 		api_key: process.env.TMDB_API_KEY,
 		...params,
 	});
-	const response = await httpFetch(`${TMDB_BASE}${path}?${query}`);
-	if (!response.ok) {
-		const error = new Error(`TMDB API error: ${response.statusText}`);
-		error.status = response.status;
-		throw error;
-	}
-	return response.json();
+	return fetchJson(`${TMDB_BASE}${path}?${query}`);
 }
 
 // --- 1st call -- title | tmdbId
@@ -98,164 +92,137 @@ async function resolveSeries(details, tmdbId) {
 
 // build everything
 export async function useMovieTmdbAPI(req, res) {
-	try {
-		const userId = req.user.id;
-		const { title, year, movieOnly, tmdbId: knownId } = req.validated;
-		const onlyMovie = movieOnly === "1";
+	const userId = req.user.id;
+	const { title, year, movieOnly, tmdbId: knownId } = req.validated;
+	const onlyMovie = movieOnly === "1";
 
-		// first call -- skipped when the caller knows id
-		const match = knownId
-			? { id: knownId, title }
-			: await searchMovie(title, year);
-		if (!match) {
-			return res.status(404).json({
-				success: false,
-				message: "Movie not found",
-				error: "No movie results",
-			});
-		}
-		const tmdbId = String(match.id);
-
-		// check for dup
-		if (await checkDuplicate("movies", "tmdb_id", tmdbId, userId)) {
-			return res.status(409).json({
-				success: false,
-				title: match.title,
-				tmdbId,
-				message: `Movie "${match.title}" already in your library`,
-				error: "Duplicate found",
-			});
-		}
-
-		// second call
-		const details = await getMovieDetails(tmdbId);
-		const imdbId = details.external_ids?.imdb_id || null;
-
-		// the same film filed under a second tmdb entry -- 2nd dup check
-		if (
-			imdbId &&
-			(await checkDuplicate("movies", "imdb_id", imdbId, userId))
-		) {
-			return res.status(409).json({
-				success: false,
-				title: match.title,
-				tmdbId,
-				imdbId,
-				message: `Movie "${match.title}" already in your library -- via imdbId`,
-				error: "Duplicate found",
-			});
-		}
-
-		const movieTitle = details.title || match.title;
-		const releasedYear = getReleaseYear(details.release_date);
-
-		// find anime chain from movie -- if anime movie
-		const pendingAnime = onlyMovie
-			? Promise.resolve(null)
-			: resolveAnimeMovie({
-					imdbId,
-					title: movieTitle,
-					year: releasedYear,
-					searchFallback: isAnime(details),
-				}).catch((error) => {
-					// fail silentily
-					console.warn("Anime movie resolve failed: ", error.message);
-					return { kind: "movie", why: "lookup failed" };
-				});
-
-		// third call
-		const [series, ratings, animeMovie] = await Promise.all([
-			resolveSeries(details, tmdbId),
-			imdbId ? getImdbRatings([imdbId]) : {},
-			pendingAnime,
-		]);
-
-		// ranked -- logo_urls
-		const logos = getLogoUrls(details.images);
-		// ranked -- poster/backdrop
-		const posters = getPosterUrls(details.images, details.poster_path);
-		const backdrops = getBackdropUrls(
-			details.images,
-			details.backdrop_path,
-		);
-
-		res.status(200).json({
-			success: true,
-			data: {
-				imdbId,
-				tmdb_id: tmdbId,
-				title: movieTitle,
-				director: getDirector(details.credits),
-				released_date: releasedYear,
-				...tmdbMetadata(details),
-				runtime: details.runtime || null,
-				imdbRating: imdbId ? (ratings[imdbId]?.rating ?? null) : null,
-				poster_url: posters[0] ?? null,
-				backdrop_url: backdrops[0] ?? null,
-				posters,
-				backdrops,
-				logo_url: logos[0] ?? null,
-				logos,
-				series,
-				isAnime: isAnime(details),
-				...(animeMovie ? { animeMovie } : {}),
-			},
-		});
-	} catch (error) {
-		console.error("TMDB movie meta fetch failed: ", error);
-		res.status(error.status ? error.status : 500).json({
+	// first call -- skipped when the caller knows id
+	const match = knownId
+		? { id: knownId, title }
+		: await searchMovie(title, year);
+	if (!match) {
+		return res.status(404).json({
 			success: false,
-			message: "Failed to fetch movie from TMDB",
-			error: error.message,
+			message: "Movie not found",
+			error: "No movie results",
 		});
 	}
+	const tmdbId = String(match.id);
+
+	// check for dup
+	if (await checkDuplicate("movies", "tmdb_id", tmdbId, userId)) {
+		return res.status(409).json({
+			success: false,
+			title: match.title,
+			tmdbId,
+			message: `Movie "${match.title}" already in your library`,
+			error: "Duplicate found",
+		});
+	}
+
+	// second call
+	const details = await getMovieDetails(tmdbId);
+	const imdbId = details.external_ids?.imdb_id || null;
+
+	// the same film filed under a second tmdb entry -- 2nd dup check
+	if (imdbId && (await checkDuplicate("movies", "imdb_id", imdbId, userId))) {
+		return res.status(409).json({
+			success: false,
+			title: match.title,
+			tmdbId,
+			imdbId,
+			message: `Movie "${match.title}" already in your library -- via imdbId`,
+			error: "Duplicate found",
+		});
+	}
+
+	const movieTitle = details.title || match.title;
+	const releasedYear = getReleaseYear(details.release_date);
+
+	// find anime chain from movie -- if anime movie
+	const pendingAnime = onlyMovie
+		? Promise.resolve(null)
+		: resolveAnimeMovie({
+				imdbId,
+				title: movieTitle,
+				year: releasedYear,
+				searchFallback: isAnime(details),
+			}).catch((error) => {
+				// fail silentily
+				console.warn("Anime movie resolve failed: ", error.message);
+				return { kind: "movie", why: "lookup failed" };
+			});
+
+	// third call
+	const [series, ratings, animeMovie] = await Promise.all([
+		resolveSeries(details, tmdbId),
+		imdbId ? getImdbRatings([imdbId]) : {},
+		pendingAnime,
+	]);
+
+	// ranked -- logo_urls
+	const logos = getLogoUrls(details.images);
+	// ranked -- poster/backdrop
+	const posters = getPosterUrls(details.images, details.poster_path);
+	const backdrops = getBackdropUrls(details.images, details.backdrop_path);
+
+	res.status(200).json({
+		success: true,
+		data: {
+			imdbId,
+			tmdb_id: tmdbId,
+			title: movieTitle,
+			director: getDirector(details.credits),
+			released_date: releasedYear,
+			...tmdbMetadata(details),
+			runtime: details.runtime || null,
+			imdbRating: imdbId ? (ratings[imdbId]?.rating ?? null) : null,
+			poster_url: posters[0] ?? null,
+			backdrop_url: backdrops[0] ?? null,
+			posters,
+			backdrops,
+			logo_url: logos[0] ?? null,
+			logos,
+			series,
+			isAnime: isAnime(details),
+			...(animeMovie ? { animeMovie } : {}),
+		},
+	});
 }
 
 // used for reload
 export async function useMovieTmdbRefreshAPI(req, res) {
-	try {
-		const tmdbId = String(req.validated.tmdbId);
+	const tmdbId = String(req.validated.tmdbId);
 
-		const details = await getMovieDetails(tmdbId);
-		const imdbId = details.external_ids?.imdb_id || null;
-		const series = await resolveSeries(details, tmdbId);
-		const ratings = imdbId ? await getImdbRatings([imdbId]) : {};
+	const details = await getMovieDetails(tmdbId);
+	const imdbId = details.external_ids?.imdb_id || null;
+	const series = await resolveSeries(details, tmdbId);
+	const ratings = imdbId ? await getImdbRatings([imdbId]) : {};
 
-		// ranked -- logo_url/poster_url/backdrop_ur
-		const logos = getLogoUrls(details.images);
-		const posters = getPosterUrls(details.images, details.poster_path);
-		const backdrops = getBackdropUrls(
-			details.images,
-			details.backdrop_path,
-		);
+	// ranked -- logo_url/poster_url/backdrop_ur
+	const logos = getLogoUrls(details.images);
+	const posters = getPosterUrls(details.images, details.poster_path);
+	const backdrops = getBackdropUrls(details.images, details.backdrop_path);
 
-		res.status(200).json({
-			success: true,
-			data: {
-				imdbId,
-				tmdb_id: tmdbId,
-				title: details.title,
-				director: getDirector(details.credits),
-				released_date: getReleaseYear(details.release_date),
-				...tmdbMetadata(details),
-				runtime: details.runtime || null,
-				imdbRating: imdbId ? (ratings[imdbId]?.rating ?? null) : null,
-				poster_url: posters[0] ?? null,
-				backdrop_url: backdrops[0] ?? null,
-				posters,
-				backdrops,
-				logo_url: logos[0] ?? null,
-				logos,
-				series,
-				isAnime: isAnime(details),
-			},
-		});
-	} catch (error) {
-		console.error("TMDB movie refresh failed: ", error);
-		res.status(error.status ? error.status : 500).json({
-			success: false,
-			message: "Failed to fetch movie from TMDB",
-			error: error.message,
-		});
-	}
+	res.status(200).json({
+		success: true,
+		data: {
+			imdbId,
+			tmdb_id: tmdbId,
+			title: details.title,
+			director: getDirector(details.credits),
+			released_date: getReleaseYear(details.release_date),
+			...tmdbMetadata(details),
+			runtime: details.runtime || null,
+			imdbRating: imdbId ? (ratings[imdbId]?.rating ?? null) : null,
+			poster_url: posters[0] ?? null,
+			backdrop_url: backdrops[0] ?? null,
+			posters,
+			backdrops,
+			logo_url: logos[0] ?? null,
+			logos,
+			series,
+			isAnime: isAnime(details),
+		},
+	});
 }

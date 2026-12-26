@@ -1,6 +1,7 @@
+import { ApiError } from "../../middleware/errorHandler.js";
 import dotenv from "dotenv";
 import { checkDuplicate } from "../utils/checkDuplicate.js";
-import { httpFetch } from "../utils/httpFetch.js";
+import { fetchJson, ProviderError } from "../utils/httpFetch.js";
 
 dotenv.config();
 
@@ -8,7 +9,7 @@ const MIN_COVER_WIDTH = 160;
 const MIN_COVER_HEIGHT = 270;
 
 async function gql(query, variables = {}) {
-	const res = await httpFetch("https://api.hardcover.app/v1/graphql", {
+	const json = await fetchJson("https://api.hardcover.app/v1/graphql", {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",
@@ -17,17 +18,7 @@ async function gql(query, variables = {}) {
 		},
 		body: JSON.stringify({ query, variables }),
 	});
-
-	if (!res.ok) {
-		const error = new Error(`HTTP ${res.status}: ${await res.text()}`);
-		error.status = res.status;
-		throw error;
-	}
-
-	const json = await res.json();
-	if (json.errors) {
-		throw new Error(`GraphQL: ${JSON.stringify(json.errors)}`);
-	}
+	if (json?.errors?.length || !json?.data) throw new ProviderError();
 	return json.data;
 }
 
@@ -280,88 +271,70 @@ async function allNeighbours(seriesList) {
 
 // collection
 export async function useHardcoverAPI(req, res) {
-	try {
-		const userId = req.user.id;
-		const title = req.validated.title;
-		const knownKey = req.validated.key;
+	const userId = req.user.id;
+	const title = req.validated.title;
+	const knownKey = req.validated.key;
 
-		// {id, title, author, first_publish_year, pages, rating} -- skipped when caller knows id
-		const book = knownKey
-			? await bookById(knownKey)
-			: (await searchBooks(title))[0];
-		if (!book) {
-			return res.status(404).json({
-				success: false,
-				message: "No book found in Hardcover",
-			});
-		}
-		// check for duplicate
-		const isDuplicate = await checkDuplicate(
-			"books",
-			"key",
-			String(book.id),
-			userId,
-		);
-		if (isDuplicate) {
-			return res.status(409).json({
-				success: false,
-				title: book.title,
-				key: String(book.id),
-				message: `Book "${book.title}" already in your library`,
-				error: "Duplicate found",
-			});
-		}
-
-		const processedBook = await assembleBook(book);
-		res.status(200).json({
-			success: true,
-			data: processedBook,
-		});
-	} catch (e) {
-		console.error("Hardcover fetch failed: ", e);
-		res.status(500).json({
+	// {id, title, author, first_publish_year, pages, rating} -- skipped when caller knows id
+	const book = knownKey
+		? await bookById(knownKey)
+		: (await searchBooks(title))[0];
+	if (!book) {
+		return res.status(404).json({
 			success: false,
-			message: "Failed to fetch book from Hardcover",
-			error: e.message,
+			message: "No book found in Hardcover",
 		});
 	}
+	// check for duplicate
+	const isDuplicate = await checkDuplicate(
+		"books",
+		"key",
+		String(book.id),
+		userId,
+	);
+	if (isDuplicate) {
+		return res.status(409).json({
+			success: false,
+			title: book.title,
+			key: String(book.id),
+			message: `Book "${book.title}" already in your library`,
+			error: "Duplicate found",
+		});
+	}
+
+	const processedBook = await assembleBook(book);
+	res.status(200).json({
+		success: true,
+		data: processedBook,
+	});
 }
 
 // returns the top candidates
 export async function useHardcoverMultiAPI(req, res) {
-	try {
-		const userId = req.user.id;
-		const title = req.validated.title;
+	const userId = req.user.id;
+	const title = req.validated.title;
 
-		const results = await searchBooks(title);
-		const candidates = await Promise.all(
-			results.slice(0, 6).map(async (b) => ({
-				key: String(b.id),
-				title: b.title,
-				author_name: b.authors,
-				first_publish_year: b.first_publish_year,
-				cover_url: b.cover_url,
-				isDuplicate: await checkDuplicate(
-					"books",
-					"key",
-					String(b.id),
-					userId,
-				),
-			})),
-		);
+	const results = await searchBooks(title);
+	const candidates = await Promise.all(
+		results.slice(0, 6).map(async (b) => ({
+			key: String(b.id),
+			title: b.title,
+			author_name: b.authors,
+			first_publish_year: b.first_publish_year,
+			cover_url: b.cover_url,
+			isDuplicate: await checkDuplicate(
+				"books",
+				"key",
+				String(b.id),
+				userId,
+			),
+		})),
+	);
 
-		res.status(200).json({
-			success: true,
-			data: candidates,
-		});
-	} catch (e) {
-		console.error("Hardcover multi fetch failed: ", e);
-		res.status(500).json({
-			success: false,
-			message: "Failed to search Hardcover",
-			error: e.message,
-		});
-	}
+	res.status(200).json({
+		success: true,
+		data: candidates,
+	});
 }
 
 export async function hardcoverMetadata(id) {
@@ -374,7 +347,7 @@ export async function hardcoverMetadata(id) {
 		{ id: Number(id) },
 	);
 	const book = data?.books?.[0];
-	if (!book) throw new Error("Book not found in Hardcover");
+	if (!book) throw new ApiError(404, "Book not found.");
 	return bookMetadata(book);
 }
 
@@ -437,28 +410,19 @@ async function assembleBook(book) {
 
 // reload metadata for a book already in the library, keyed by hardcover id
 export async function useHardcoverRefreshAPI(req, res) {
-	try {
-		const key = req.validated.key;
+	const key = req.validated.key;
 
-		const book = await bookById(key);
-		if (!book) {
-			return res.status(404).json({
-				success: false,
-				message: "No book found in Hardcover",
-			});
-		}
-
-		const processedBook = await assembleBook(book);
-		res.status(200).json({
-			success: true,
-			data: processedBook,
-		});
-	} catch (e) {
-		console.error("Hardcover refresh fetch failed: ", e);
-		res.status(500).json({
+	const book = await bookById(key);
+	if (!book) {
+		return res.status(404).json({
 			success: false,
-			message: "Failed to fetch book from Hardcover",
-			error: e.message,
+			message: "No book found in Hardcover",
 		});
 	}
+
+	const processedBook = await assembleBook(book);
+	res.status(200).json({
+		success: true,
+		data: processedBook,
+	});
 }

@@ -4,22 +4,30 @@ import {
 	refreshLimit,
 } from "../middleware/rateLimits.js";
 import express from "express";
-import { loginUser } from "../controllers/auth/loginController.js";
-import { logoutUser } from "../controllers/auth/logoutController.js";
-import { refreshToken } from "../controllers/auth/refreshTokenController.js";
-import { registerUser } from "../controllers/auth/registerController.js";
-import { validateLogin } from "../middleware/validateAuth.js";
-import { validateRefreshTokenCookie } from "../middleware/validateAuth.js";
-import { validateRegister } from "../middleware/validateAuth.js";
+import {
+	loginUser,
+	logoutUser,
+	refreshToken,
+	registerUser,
+} from "../controllers/auth/authController.js";
+import {
+	validateLogin,
+	validateRefreshTokenCookie,
+	validateRegister,
+} from "../middleware/validateAuth.js";
 
 const authRouter = express.Router();
 // forwards this header only after checking the browser origin
 authRouter.use((req, res, next) => {
 	res.set("Cache-Control", "no-store");
 	if (req.method !== "POST") {
-		return res.set("Allow", "POST").sendStatus(405);
+		return res
+			.set("Allow", "POST")
+			.status(405)
+			.json({ success: false, message: "Method not allowed" });
 	}
-	if (req.get("x-mouthful-csrf") !== "1") return res.sendStatus(403);
+	if (req.get("x-mouthful-csrf") !== "1")
+		return res.status(403).json({ success: false, message: "Forbidden" });
 	next();
 });
 

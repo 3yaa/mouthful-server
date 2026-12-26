@@ -1,4 +1,4 @@
-import { httpFetch } from "../../../utils/httpFetch.js";
+import { fetchJson } from "../../../utils/httpFetch.js";
 const ENDPOINT = "https://shikimori.io/api";
 
 // cache franchise for a week
@@ -7,18 +7,12 @@ const CACHE_MAX = 500;
 const cache = new Map();
 
 async function send(path) {
-	const res = await httpFetch(`${ENDPOINT}${path}`, {
+	return fetchJson(`${ENDPOINT}${path}`, {
 		headers: {
 			Accept: "application/json",
 			"User-Agent": `mouthful-server/1.0 (+${process.env.PAGE_CONTACT})`,
 		},
 	});
-
-	if (!res.ok) {
-		throw new Error(`Shikimori HTTP ${res.status}: ${await res.text()}`);
-	}
-
-	return res.json();
 }
 
 export async function shikimoriQuery(malId, bypassCache = false) {

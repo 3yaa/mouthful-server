@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync, statSync } from "fs";
 import { createGunzip } from "zlib";
 import { Readable } from "stream";
 import { join } from "path";
-import { httpFetch } from "../utils/httpFetch.js";
+import { httpFetch, ProviderError } from "../utils/httpFetch.js";
 
 export const TTL = 24 * 60 * 60 * 1000;
 
@@ -19,7 +19,7 @@ export async function fetchBuffer(url, file, force = false) {
 	const res = await httpFetch(url);
 	if (!res.ok) {
 		if (existsSync(DISK_CACHE)) return readFileSync(DISK_CACHE);
-		throw new Error(`IMDb dataset HTTP ${res.status}`);
+		throw new ProviderError(res.status);
 	}
 	const buffer = Buffer.from(await res.arrayBuffer());
 	writeFileSync(DISK_CACHE, buffer);

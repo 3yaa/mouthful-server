@@ -1,4 +1,4 @@
-import { httpFetch } from "./httpFetch.js";
+import { fetchJson } from "./httpFetch.js";
 
 export const DRAMA = ["KR", "CN", "JP"];
 // movies only -- bengali films come from both IN and BD
@@ -10,13 +10,9 @@ const JAPAN_LIVE = `&with_origin_country=JP&without_genres=${ANIMATION_GENRE}&wi
 
 let countries = null;
 function allCountries() {
-	countries ??= httpFetch(
+	countries ??= fetchJson(
 		`https://api.themoviedb.org/3/configuration/countries?api_key=${process.env.TMDB_API_KEY}`,
 	)
-		.then((r) => {
-			if (!r.ok) throw new Error(`HTTP ${r.status}`);
-			return r.json();
-		})
 		.then((list) => list.map((c) => c.iso_3166_1))
 		.catch((e) => {
 			countries = null;

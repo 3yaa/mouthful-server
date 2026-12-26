@@ -1,7 +1,9 @@
 export const validateRefreshTokenCookie = (req, res, next) => {
 	const cookies = req.cookies;
 	if (typeof cookies?.jwt !== "string" || !cookies.jwt)
-		return res.sendStatus(401);
+		return res
+			.status(401)
+			.json({ success: false, message: "Please sign in again." });
 	next();
 };
 

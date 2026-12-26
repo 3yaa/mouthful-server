@@ -101,12 +101,7 @@ export const patchShowNode = async (req, res) => {
 		});
 	} catch (error) {
 		await client.query("ROLLBACK").catch(() => {});
-		console.error("Error updating show part: ", error);
-		return res.status(500).json({
-			success: false,
-			message: "Error updating show part",
-			error: error.message,
-		});
+		throw error;
 	} finally {
 		client.release();
 	}
